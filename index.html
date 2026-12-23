@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Entry in my Pantry</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f766e">
+    <!-- Inline SVG data URI prevents /favicon.ico 404 requests across GitHub Pages and Netlify subpaths -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36'%3E%F0%9F%8F%A0%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="container">
+        <header class="app-header">
+            <h1 id="mainScreenTitle">🏠 Entry in my Pantry</h1>
+        </header>
+
+        <!-- View 1: Shopping List & Cart (no financial totals for fast supermarket flow) -->
+        <main id="listaView" class="tab-view">
+            <!-- Unified Search & Autocomplete Section -->
+            <section class="search-section">
+                <div class="input-wrapper">
+                    <input
+                        type="text"
+                        id="itemNameInput"
+                        placeholder="Buscar preço ou adicionar item (ex: leite, café)..."
+                        autocomplete="off"
+                    >
+                    <button type="button" id="clearSearchBtn" class="clear-btn hidden" title="Limpar busca">✕</button>
+                </div>
+
+                <!-- Autocomplete Suggestions Dropdown -->
+                <div id="autocompleteDropdown" class="autocomplete-dropdown hidden"></div>
+
+                <!-- Action to Add New Catalog Item -->
+                <div id="newItemAction" class="new-item-action hidden">
+                    <label class="promo-only-flag">
+                        <input type="checkbox" id="newItemPromoOnly"> 🎯 Comprar só na promo
+                    </label>
+                    <button type="button" id="addNewButton" class="primary-btn">+ Adicionar Novo Item</button>
+                </div>
+            </section>
+
+            <!-- Pending Shopping List -->
+            <section class="list-section">
+                <div class="section-header">
+                    <h2>Para Comprar (<span id="pendingCount">0</span>)</h2>
+                </div>
+                <ul id="shoppingList" class="shopping-list"></ul>
+            </section>
+
+            <!-- Items Marked in Cart (Stock is not mutated until checkout confirmation) -->
+            <section id="cartSection" class="cart-section hidden">
+                <div class="section-header">
+                    <h2>No Carrinho (<span id="cartCount">0</span>)</h2>
+                    <button type="button" id="finishShoppingBtn" class="finish-btn">Finalizar Compra</button>
+                </div>
+                <ul id="cartList" class="cart-list"></ul>
+            </section>
+        </main>
+
+        <!-- View 2: Pantry & Household Stock (flat view in MVP; zero-stock items in collapsible drawer) -->
+        <main id="despensaView" class="tab-view hidden" aria-label="Despensa">
+            <section class="pantry-banner">
+                <div class="section-header">
+                    <h2>🏠 Despensa &amp; Estoque</h2>
+                    <span id="pantryCountBadge" class="pantry-badge">0 itens</span>
+                </div>
+                <p class="pantry-helper">
+                    Controle por Unidades e envie para a lista em 1 toque. Limite mínimo ajustável nos bastidores.
+                </p>
+            </section>
+
+            <section class="list-section">
+                <ul id="pantryList" class="pantry-list"></ul>
+            </section>
+
+            <!-- Collapsible Zero-Stock Drawer for 1-tap re-addition to the shopping list -->
+            <section id="zeroStockSection" class="zero-stock-section">
+                <button
+                    type="button"
+                    id="toggleZeroStockBtn"
+                    class="zero-stock-toggle"
+                    aria-expanded="false"
+                    aria-controls="zeroStockList"
+                >
+                    <span>📭 Zerados (<span id="zeroStockCount">0</span>)</span>
+                    <span id="zeroStockChevron" class="zero-stock-chevron" aria-hidden="true">▾</span>
+                </button>
+                <ul id="zeroStockList" class="pantry-list zero-stock-list hidden"></ul>
+            </section>
+        </main>
+    </div>
+
+    <!-- Bottom Thumb-Zone Navigation Bar (16px minimum font size prevents mobile auto-zoom) -->
+    <nav class="bottom-nav" aria-label="Navegação principal">
+        <button type="button" id="tabListaBtn" class="nav-tab active" data-target-tab="lista">
+            <span class="nav-icon" aria-hidden="true">🛒</span>
+            <span class="nav-label">Lista</span>
+        </button>
+        <button type="button" id="tabDespensaBtn" class="nav-tab" data-target-tab="despensa">
+            <span class="nav-icon" aria-hidden="true">🏠</span>
+            <span class="nav-label">Despensa</span>
+        </button>
+    </nav>
+
+    <!-- Purchase Registration Modal (Moves item to Cart without altering Pantry stock) -->
+    <div id="buyModal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modalProductTitle">Registrar Compra</h3>
+                <button type="button" id="closeModalBtn" class="close-modal">✕</button>
+            </div>
+
+            <form id="buyForm">
+                <input type="hidden" id="modalItemId">
+                <input type="hidden" id="modalItemName">
+
+                <!-- 1. Price Paid -->
+                <div class="form-group">
+                    <label for="modalPriceInput">Valor Pago ($)</label>
+                    <input
+                        type="number"
+                        id="modalPriceInput"
+                        step="0.01"
+                        min="0.01"
+                        inputmode="decimal"
+                        placeholder="0.00"
+                        required
+                    >
+                </div>
+
+                <!-- 2. Package Measure & Unit -->
+                <div class="form-group">
+                    <label for="modalMeasureQty">Tamanho / Peso da Embalagem</label>
+                    <div class="measure-row">
+                        <input
+                            type="number"
+                            id="modalMeasureQty"
+                            step="0.01"
+                            min="0.01"
+                            inputmode="decimal"
+                            placeholder="0"
+                            required
+                        >
+                        <div class="unit-pills" id="unitPills">
+                            <button type="button" class="unit-pill" data-unit="g">g</button>
+                            <button type="button" class="unit-pill" data-unit="kg">kg</button>
+                            <button type="button" class="unit-pill" data-unit="ml">ml</button>
+                            <button type="button" class="unit-pill" data-unit="L">L</button>
+                            <button type="button" class="unit-pill active" data-unit="un">un</button>
+                        </div>
+                    </div>
+                    <small id="unitPreviewHint" class="unit-preview">Custo unitário: $0.00 / un</small>
+                </div>
+
+                <!-- 3. Market / Store -->
+                <div class="form-group">
+                    <label for="modalMarketSelect">Mercado</label>
+                    <select id="modalMarketSelect" required>
+                        <option value="">-- Selecione o mercado --</option>
+                    </select>
+                    <input
+                        type="text"
+                        id="modalNewMarketInput"
+                        class="hidden mt-8"
+                        placeholder="Digite o nome do novo mercado..."
+                    >
+                </div>
+
+                <!-- 4. Promotion Flags -->
+                <div class="form-group checkbox-group">
+                    <label class="toggle-label">
+                        <input type="checkbox" id="modalIsPromo"> 🏷️ Estava em promoção
+                    </label>
+                    <label class="toggle-label">
+                        <input type="checkbox" id="modalSoNaPromo"> 🎯 Comprar só na promo (próximas vezes)
+                    </label>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" id="cancelModalBtn" class="secondary-btn">Cancelar</button>
+                    <button type="submit" class="confirm-btn">Salvar no Carrinho</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Checkout Modal: Batch Unit Confirmation + BYOK Receipt Scanner -->
+    <div id="checkoutModal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Finalizar Compra</h3>
+                <button type="button" id="closeCheckoutModalBtn" class="close-modal">✕</button>
+            </div>
+
+            <p class="checkout-helper">
+                Confirme quantas <strong>Unidades</strong> físicas entrarão na despensa ou use o scanner de recibo (BYOK — Bring Your Own Key, sua própria chave de API).
+            </p>
+
+            <!-- Optional BYOK Receipt Scanner Toolbar -->
+            <div class="scanner-toolbar">
+                <div class="scanner-actions-row">
+                    <button type="button" id="scanReceiptBtn" class="secondary-btn scanner-btn">📷 Escanear Recibo</button>
+                    <button type="button" id="toggleByokKeyBtn" class="secondary-btn scanner-gear-btn" aria-expanded="false" title="Configurar chave Gemini API (BYOK)">⚙️</button>
+                    <input type="file" id="receiptFileInput" accept="image/*" capture="environment" class="hidden">
+                </div>
+
+                <div id="byokKeyPanel" class="byok-key-panel hidden">
+                    <label for="byokApiKeyInput" class="byok-key-label">Chave API Gemini (salva só neste aparelho):</label>
+                    <div class="byok-key-row">
+                        <input type="password" id="byokApiKeyInput" class="byok-key-input" placeholder="AIza...">
+                        <button type="button" id="saveByokKeyBtn" class="suggestion-add-btn">Salvar</button>
+                    </div>
+                </div>
+
+                <small id="receiptScannerStatus" class="scanner-status hidden"></small>
+            </div>
+
+            <form id="checkoutForm">
+                <ul id="checkoutItemsList" class="checkout-items-list"></ul>
+
+                <div class="modal-actions">
+                    <button type="button" id="cancelCheckoutModalBtn" class="secondary-btn">Cancelar</button>
+                    <button type="submit" class="confirm-btn">Guardar na Despensa</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Product Name Edit & Merge Modal -->
+    <div id="editNameModal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Corrigir Nome do Produto</h3>
+                <button type="button" id="closeEditModalBtn" class="close-modal">✕</button>
+            </div>
+
+            <form id="editNameForm">
+                <input type="hidden" id="editOldName">
+                <input type="hidden" id="editListDocId">
+
+                <div class="form-group">
+                    <label for="editNewNameInput">Novo Nome</label>
+                    <input type="text" id="editNewNameInput" required autocomplete="off">
+                    <small id="editMergeHint" class="merge-hint hidden"></small>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" id="cancelEditModalBtn" class="secondary-btn">Cancelar</button>
+                    <button type="submit" class="confirm-btn">Salvar Alteração</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Offline-First Local Modules (Zero Firebase dependency) -->
+    <script src="db-indexeddb.js"></script>
+    <script src="backup-restore.js"></script>
+    <script src="scanner-camera.js"></script>
+    <script src="script.js"></script>
+
+    <!-- Register Service Worker for 100% offline PWA installation -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch((err) => {
+                    console.warn('[SW] Registration failed:', err);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
