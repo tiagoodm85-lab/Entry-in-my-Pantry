@@ -2,18 +2,20 @@
  * @fileoverview Main application controller for Tio do Estoque / Entry in my Pantry PWA.
  * @architecture Coordinates shopping list, cart state, price history autocomplete,
  * dismissible suggestion state (re-accessible via autocomplete search), product renaming/merging,
- * flat Pantry management in "Unidades" (no location filter chips in MVP), hiding zero-stock
- * items from the main active list while exposing a collapsible "Zerados (X)" drawer for 1-tap
- * list re-addition, backstage minimum threshold configuration, batch unit confirmation when
- * finalizing cart items into household stock, and local-first IndexedDB persistence.
+ * flat Pantry management in "Units" (no location filter chips in MVP), hiding zero-stock
+ * items from the main active list while exposing a collapsible "Out of Stock (X)" drawer for 1-tap
+ * list re-addition, backstage minimum threshold configuration, batch unit confirmation with
+ * optional BYOK receipt OCR scanning, bilingual i18n (PT-BR / EN), and local-first IndexedDB persistence.
  */
 
 // =================================================================
 // INDEXEDDB LOCAL-FIRST CONSTANTS (v1.2.0)
 // =================================================================
 const DEFAULT_PANTRY_LOCATION = 'despensa';
-const DEFAULT_UNIT_LABEL = 'Unidades';
 const MARKETS_STORAGE_KEY = 'tio_do_estoque_markets';
+
+// Safe i18n helper (falls back to key if i18n.js is unavailable)
+const tr = (key, vars) => (window.I18N ? window.I18N.t(key, vars) : key);
 
 // =================================================================
 // IN-MEMORY APPLICATION STATE
@@ -33,6 +35,7 @@ let isZeroStockDrawerExpanded = false;
 // DOM ELEMENT REFERENCES
 // =================================================================
 const mainScreenTitle = document.getElementById('mainScreenTitle');
+const langToggleBtn = document.getElementById('langToggleBtn');
 const listaView = document.getElementById('listaView');
 const despensaView = document.getElementById('despensaView');
 const tabListaBtn = document.getElementById('tabListaBtn');
@@ -85,6 +88,15 @@ const editListDocIdInput = document.getElementById('editListDocId');
 const editNewNameInput = document.getElementById('editNewNameInput');
 const editMergeHint = document.getElementById('editMergeHint');
 
+// BYOK Receipt Scanner Elements (inside Checkout Modal)
+const scanReceiptBtn = document.getElementById('scanReceiptBtn');
+const toggleByokKeyBtn = document.getElementById('toggleByokKeyBtn');
+const receiptFileInput = document.getElementById('receiptFileInput');
+const byokKeyPanel = document.getElementById('byokKeyPanel');
+const byokApiKeyInput = document.getElementById('byokApiKeyInput');
+const saveByokKeyBtn = document.getElementById('saveByokKeyBtn');
+const receiptScannerStatus = document.getElementById('receiptScannerStatus');
+
 // =================================================================
 // NORMALIZATION & UNIT PRICE UTILITIES
 // =================================================================
@@ -132,36 +144,72 @@ const formatDateShort = (timestamp) => {
     if (!timestamp) return '';
     const d = typeof timestamp.toDate === 'function' ? timestamp.toDate() : new Date(timestamp);
     if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const locale = window.I18N ? window.I18N.getLang() : 'pt-BR';
+    return d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
 };
 
 const buildPriceSummaryHTML = (product) => {
-    if (!product) return 'Novo item. Sem histórico de preço.';
+    if (!product) return tr('no_price_history');
 
     const parts = [];
+    const isEn = window.I18N && window.I18N.getLang() === 'en';
 
     if (product.melhorPrecoPromo && product.melhorPrecoPromo !== Infinity) {
         const unitTxt = product.melhorUnitPromo
             ? ` ($${Number(product.melhorUnitPromo).toFixed(2)}/${product.baseLabel || 'un'})`
             : '';
-        parts.push(`🏷️ <strong>Promo:</strong> $${Number(product.melhorPrecoPromo).toFixed(2)}${unitTxt} (${product.melhorMercadoPromo || ''})`);
+        parts.push(`🏷️ <strong>${isEn ? 'Sale' : 'Promo'}:</strong> $${Number(product.melhorPrecoPromo).toFixed(2)}${unitTxt} (${product.melhorMercadoPromo || ''})`);
     }
 
     if (product.melhorPrecoNormal && product.melhorPrecoNormal !== Infinity) {
         parts.push(`💵 <strong>Normal:</strong> $${Number(product.melhorPrecoNormal).toFixed(2)} (${product.melhorMercadoNormal || ''})`);
     } else if (product.melhorPreco && product.melhorPreco !== Infinity && parts.length === 0) {
-        parts.push(`⭐ <strong>Melhor:</strong> $${Number(product.melhorPreco).toFixed(2)} (${product.melhorMercado || ''})`);
+        parts.push(`⭐ <strong>${isEn ? 'Best' : 'Melhor'}:</strong> $${Number(product.melhorPreco).toFixed(2)} (${product.melhorMercado || ''})`);
     }
 
     if (product.ultimoPreco) {
         const dt = formatDateShort(product.dataUltimaCompra || product.updated_at);
         const dtTxt = dt ? ` - ${dt}` : '';
         const marketTxt = product.ultimoMercado ? `${product.ultimoMercado}${dtTxt}` : dt;
-        parts.push(`🕒 <strong>Último:</strong> $${Number(product.ultimoPreco).toFixed(2)}${marketTxt ? ` (${marketTxt})` : ''}`);
+        parts.push(`🕒 <strong>${isEn ? 'Last' : 'Último'}:</strong> $${Number(product.ultimoPreco).toFixed(2)}${marketTxt ? ` (${marketTxt})` : ''}`);
     }
 
-    return parts.length > 0 ? parts.join('<br>') : 'Sem histórico de preço registrado.';
+    return parts.length > 0 ? parts.join('<br>') : tr('no_price_registered');
 };
+
+// =================================================================
+// BILINGUAL (I18N) SYNC
+// =================================================================
+const syncLanguageUI = () => {
+    if (window.I18N) {
+        window.I18N.applyTranslations();
+        if (langToggleBtn) {
+            langToggleBtn.textContent = tr('lang_toggle_label');
+        }
+    }
+    if (mainScreenTitle) {
+        mainScreenTitle.textContent = activeTab === 'despensa'
+            ? tr('app_title_header')
+            : tr('list_title_header');
+    }
+    renderShoppingAndCart();
+    renderPantryInventory();
+    if (autocompleteDropdown && !autocompleteDropdown.classList.contains('hidden')) {
+        handleSearchInput();
+    }
+};
+
+if (langToggleBtn) {
+    langToggleBtn.addEventListener('click', () => {
+        if (window.I18N) {
+            window.I18N.toggleLang();
+        }
+    });
+}
+
+window.addEventListener('pantry:langchange', () => {
+    syncLanguageUI();
+});
 
 // =================================================================
 // LOCAL MARKETS STORAGE (localStorage)
@@ -183,7 +231,7 @@ const saveStoredMarket = (marketName) => {
     const exists = markets.some((m) => stripAccents(m) === stripAccents(clean));
     if (!exists) {
         markets.push(clean);
-        markets.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+        markets.sort((a, b) => a.localeCompare(b));
         localStorage.setItem(MARKETS_STORAGE_KEY, JSON.stringify(markets));
     }
 };
@@ -208,7 +256,7 @@ const switchTab = (targetTab) => {
     }
 
     if (mainScreenTitle) {
-        mainScreenTitle.textContent = isPantry ? '🏠 Tio do Estoque' : '🛒 Lista Inteligente';
+        mainScreenTitle.textContent = isPantry ? tr('app_title_header') : tr('list_title_header');
     }
 
     if (isPantry) {
@@ -237,12 +285,6 @@ if (toggleZeroStockBtn) {
 // =================================================================
 // PANTRY & STOCK LIFECYCLE (IndexedDB)
 // =================================================================
-const findInventoryDocByName = (normName) => {
-    const targetNoAccents = stripAccents(normName);
-    if (!targetNoAccents) return undefined;
-    return currentInventoryDocs.find((doc) => stripAccents(doc.nome) === targetNoAccents);
-};
-
 const findCatalogItemByName = (normName) => {
     const targetNoAccents = stripAccents(normName);
     if (!targetNoAccents) return undefined;
@@ -267,16 +309,13 @@ const isAlreadyInShoppingList = (normName) => {
 
 const createPantryItemDirect = async (payload) => {
     const normName = normalizeStr(payload.nome);
-    if (!normName) {
-        alert('Informe o nome do item para cadastrar na despensa.');
-        return;
-    }
+    if (!normName) return;
 
     const existing = findCatalogItemByName(normName);
     const qtyToAdd = parseNonNegativeInt(payload.quantidadeAtual, 1);
     const minQty = parseNonNegativeInt(payload.quantidadeMinima, 0);
     const location = (payload.local || DEFAULT_PANTRY_LOCATION).toString().trim().toLowerCase() || DEFAULT_PANTRY_LOCATION;
-    const unitType = (payload.tipoContagem || DEFAULT_UNIT_LABEL).trim() || DEFAULT_UNIT_LABEL;
+    const unitType = (payload.tipoContagem || tr('units_default')).trim() || tr('units_default');
 
     try {
         if (existing) {
@@ -305,24 +344,18 @@ const createPantryItemDirect = async (payload) => {
         }
         await reloadAppData();
     } catch (error) {
-        console.error('Erro ao cadastrar item direto na despensa:', error);
-        alert('Erro ao salvar item na despensa.');
+        console.error('Error adding pantry item:', error);
     }
 };
 
 const updatePantryMinThreshold = async (itemId, nextMinQty) => {
     if (!itemId) return;
     const minQty = parseNonNegativeInt(nextMinQty, 0);
-
     try {
-        await upsertItem({
-            id: itemId,
-            min_qty: minQty
-        });
+        await upsertItem({ id: itemId, min_qty: minQty });
         await reloadAppData();
     } catch (error) {
-        console.error('Erro ao atualizar quantidade mínima:', error);
-        alert('Erro ao salvar quantidade mínima.');
+        console.error('Error updating minimum quantity:', error);
     }
 };
 
@@ -330,37 +363,29 @@ const adjustPantryStock = async (itemId, currentQty, delta) => {
     if (!itemId) return;
     const safeCurrent = parseNonNegativeInt(currentQty, 0);
     const nextQty = Math.max(0, safeCurrent + Math.trunc(delta));
-
     try {
-        await upsertItem({
-            id: itemId,
-            current_qty: nextQty
-        });
+        await upsertItem({ id: itemId, current_qty: nextQty });
         await reloadAppData();
     } catch (error) {
-        console.error('Erro ao atualizar saldo da despensa:', error);
-        alert('Erro ao atualizar quantidade na despensa.');
+        console.error('Error updating pantry stock:', error);
     }
 };
 
 const sendPantryItemToList = async (stockItem) => {
     const normName = normalizeStr(stockItem.nome || stockItem.name);
-    if (!normName || isAlreadyInShoppingList(normName)) {
-        return;
-    }
+    if (!normName || isAlreadyInShoppingList(normName)) return;
 
     try {
         await upsertItem({
             id: stockItem.id,
             name: normName,
             list_status: 'pending',
-            tipoContagem: stockItem.tipoContagem || DEFAULT_UNIT_LABEL,
+            tipoContagem: stockItem.tipoContagem || tr('units_default'),
             is_deleted: false
         });
         await reloadAppData();
     } catch (error) {
-        console.error('Erro ao enviar item da despensa para a lista:', error);
-        alert('Erro ao enviar item para a lista de compras.');
+        console.error('Error sending pantry item to list:', error);
     }
 };
 
@@ -368,7 +393,7 @@ const createActivePantryCard = (item) => {
     const normName = normalizeStr(item.nome);
     const qty = parseNonNegativeInt(item.quantidadeAtual, 0);
     const minQty = parseNonNegativeInt(item.quantidadeMinima, 0);
-    const unitLabel = item.tipoContagem || DEFAULT_UNIT_LABEL;
+    const unitLabel = item.tipoContagem || tr('units_default');
     const isLowStock = minQty > 0 && qty <= minQty;
     const alreadyInList = isAlreadyInShoppingList(normName);
 
@@ -378,7 +403,7 @@ const createActivePantryCard = (item) => {
         <div class="item-top-row">
             <div>
                 <span class="item-name">${capitalize(normName)}</span>
-                ${isLowStock ? '<span class="badge-promo-only">⚠️ Repor</span>' : ''}
+                ${isLowStock ? `<span class="badge-promo-only">${tr('reposition_badge')}</span>` : ''}
             </div>
         </div>
         <div class="price-hint">
@@ -386,23 +411,23 @@ const createActivePantryCard = (item) => {
         </div>
         <div class="pantry-card-actions">
             <div class="pantry-stepper">
-                <button type="button" class="secondary-btn pantry-step-btn" data-delta="-1" ${qty <= 0 ? 'disabled' : ''} aria-label="Diminuir quantidade de ${capitalize(normName)}">−</button>
+                <button type="button" class="secondary-btn pantry-step-btn" data-delta="-1" ${qty <= 0 ? 'disabled' : ''}>−</button>
                 <span class="pantry-qty-display">${qty}</span>
-                <button type="button" class="secondary-btn pantry-step-btn" data-delta="1" aria-label="Aumentar quantidade de ${capitalize(normName)}">+</button>
+                <button type="button" class="secondary-btn pantry-step-btn" data-delta="1">+</button>
             </div>
             <div class="pantry-right-actions">
-                <button type="button" class="secondary-btn pantry-min-toggle-btn" title="Ajustar quantidade mínima nos bastidores">Mín: ${minQty}</button>
+                <button type="button" class="secondary-btn pantry-min-toggle-btn">${tr('min_prefix')}: ${minQty}</button>
                 <button type="button" class="suggestion-add-btn pantry-to-list-btn" ${alreadyInList ? 'disabled' : ''}>
-                    ${alreadyInList ? '✓ Na lista' : '+ Lista'}
+                    ${alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn')}
                 </button>
             </div>
         </div>
         <div class="pantry-backstage-row hidden">
             <label class="pantry-backstage-label">
-                Qtd. mínima para sinalizar:
+                ${tr('min_label')}
                 <input type="number" class="pantry-min-input" min="0" step="1" value="${minQty}">
             </label>
-            <button type="button" class="secondary-btn pantry-save-min-btn">Salvar</button>
+            <button type="button" class="secondary-btn pantry-save-min-btn">${tr('save_btn')}</button>
         </div>
     `;
 
@@ -444,7 +469,7 @@ const createActivePantryCard = (item) => {
 
 const createZeroStockCard = (item) => {
     const normName = normalizeStr(item.nome);
-    const unitLabel = item.tipoContagem || DEFAULT_UNIT_LABEL;
+    const unitLabel = item.tipoContagem || tr('units_default');
     const alreadyInList = isAlreadyInShoppingList(normName);
 
     const li = document.createElement('li');
@@ -456,9 +481,9 @@ const createZeroStockCard = (item) => {
                 <div class="price-hint">0 ${unitLabel}</div>
             </div>
             <div class="pantry-right-actions">
-                <button type="button" class="secondary-btn pantry-step-btn zero-inc-btn" aria-label="Adicionar 1 unidade de ${capitalize(normName)} ao estoque">+</button>
+                <button type="button" class="secondary-btn pantry-step-btn zero-inc-btn">+</button>
                 <button type="button" class="suggestion-add-btn pantry-to-list-btn" ${alreadyInList ? 'disabled' : ''}>
-                    ${alreadyInList ? '✓ Na lista' : '+ Lista'}
+                    ${alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn')}
                 </button>
             </div>
         </div>
@@ -488,7 +513,8 @@ const renderPantryInventory = () => {
     );
 
     if (pantryCountBadge) {
-        pantryCountBadge.textContent = `${activeStockItems.length} ${activeStockItems.length === 1 ? 'item' : 'itens'}`;
+        const unitWord = activeStockItems.length === 1 ? tr('pantry_item_singular') : tr('pantry_item_plural');
+        pantryCountBadge.textContent = `${activeStockItems.length} ${unitWord}`;
     }
 
     if (zeroStockCountUI) {
@@ -521,7 +547,7 @@ const renderPantryInventory = () => {
                 type="text"
                 id="pantryNewItemName"
                 class="pantry-inline-input"
-                placeholder="Novo item na despensa (ex: leite, arroz)..."
+                placeholder="${tr('pantry_new_placeholder')}"
                 autocomplete="off"
             >
             <input
@@ -531,9 +557,8 @@ const renderPantryInventory = () => {
                 min="0"
                 step="1"
                 value="1"
-                aria-label="Quantidade inicial em Unidades"
             >
-            <button type="button" id="pantryQuickAddBtn" class="suggestion-add-btn">+ Despensa</button>
+            <button type="button" id="pantryQuickAddBtn" class="suggestion-add-btn">${tr('pantry_add_btn')}</button>
         </div>
     `;
 
@@ -552,7 +577,7 @@ const renderPantryInventory = () => {
             quantidadeAtual: quickQtyInput.value,
             quantidadeMinima: 0,
             local: DEFAULT_PANTRY_LOCATION,
-            tipoContagem: DEFAULT_UNIT_LABEL
+            tipoContagem: tr('units_default')
         });
         quickNameInput.value = '';
         quickQtyInput.value = '1';
@@ -574,8 +599,8 @@ const renderPantryInventory = () => {
         const emptyLi = document.createElement('li');
         emptyLi.className = 'pantry-empty-state';
         emptyLi.textContent = zeroStockItems.length > 0
-            ? 'Nenhum item com saldo ativo no momento. Abra "Zerados" abaixo para enviar itens à lista em 1 toque.'
-            : 'Nenhum item na despensa ainda. Cadastre acima ou finalize uma compra para adicionar.';
+            ? tr('pantry_empty_with_zero')
+            : tr('pantry_empty_all');
         pantryListUI.appendChild(emptyLi);
     } else {
         activeStockItems.forEach((item) => {
@@ -621,7 +646,7 @@ const reloadAppData = async () => {
                 unidade: item.price_unit_ref || 'un',
                 mercadoCarrinho: item.mercadoCarrinho || item.ultimoMercado || '',
                 soNaPromo: Boolean(item.soNaPromo || item.is_promo),
-                tipoContagem: item.tipoContagem || DEFAULT_UNIT_LABEL,
+                tipoContagem: item.tipoContagem || tr('units_default'),
                 timestamp: item.updated_at || Date.now()
             };
 
@@ -640,7 +665,7 @@ const reloadAppData = async () => {
             }
         });
 
-        inventoryList.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        inventoryList.sort((a, b) => a.nome.localeCompare(b.nome));
         currentInventoryDocs = inventoryList;
 
         currentPendingDocs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
@@ -653,15 +678,12 @@ const reloadAppData = async () => {
             handleSearchInput();
         }
     } catch (err) {
-        console.error('[TioDoEstoque] Erro ao carregar dados do IndexedDB:', err);
+        console.error('[EntryInMyPantry] Error loading IndexedDB data:', err);
     }
 };
 
-const loadCatalogCache = async () => {
-    await reloadAppData();
-};
-
 document.addEventListener('DOMContentLoaded', async () => {
+    syncLanguageUI();
     await reloadAppData();
 });
 
@@ -699,7 +721,7 @@ const handleSearchInput = () => {
                 const normName = normalizeStr(prod.nome);
                 const keyNoAccents = stripAccents(normName);
                 const alreadyInList = isAlreadyInShoppingList(normName);
-                const promoBadge = prod.soNaPromo ? `<span class="badge-promo-only">🎯 Só na promo</span>` : '';
+                const promoBadge = prod.soNaPromo ? `<span class="badge-promo-only">${tr('promo_only_flag')}</span>` : '';
 
                 const div = document.createElement('div');
                 div.className = 'suggestion-item';
@@ -709,10 +731,10 @@ const handleSearchInput = () => {
                         <div class="suggestion-prices">${buildPriceSummaryHTML(prod)}</div>
                     </div>
                     <div class="suggestion-actions">
-                        <button type="button" class="suggestion-dismiss-btn" title="Ocultar sugestão">Dispensar</button>
-                        <button type="button" class="suggestion-edit-btn" title="Corrigir nome no catálogo">✏️</button>
+                        <button type="button" class="suggestion-dismiss-btn">${tr('dismiss_btn')}</button>
+                        <button type="button" class="suggestion-edit-btn">✏️</button>
                         <button type="button" class="suggestion-add-btn" ${alreadyInList ? 'disabled' : ''}>
-                            ${alreadyInList ? 'Na lista' : '+ Lista'}
+                            ${alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn')}
                         </button>
                     </div>
                 `;
@@ -750,7 +772,7 @@ const handleSearchInput = () => {
     if (newItemAction && addNewButton) {
         if (!exactExists) {
             newItemAction.classList.remove('hidden');
-            addNewButton.textContent = `+ Adicionar "${raw.trim()}" à lista`;
+            addNewButton.textContent = tr('add_named_btn', { name: raw.trim() });
         } else {
             newItemAction.classList.add('hidden');
         }
@@ -764,9 +786,7 @@ if (itemNameInput) {
     });
     itemNameInput.addEventListener('keyup', handleSearchInput);
     itemNameInput.addEventListener('focus', () => {
-        if (itemNameInput.value.trim()) {
-            handleSearchInput();
-        }
+        if (itemNameInput.value.trim()) handleSearchInput();
     });
 }
 
@@ -793,7 +813,7 @@ const addItemToShoppingList = async (normalizedName, isPromoOnlyFlag = false) =>
             list_status: 'pending',
             soNaPromo: existing ? Boolean(existing.soNaPromo || isPromoOnlyFlag) : Boolean(isPromoOnlyFlag),
             is_promo: existing ? Boolean(existing.soNaPromo || isPromoOnlyFlag) : Boolean(isPromoOnlyFlag),
-            tipoContagem: existing?.tipoContagem || DEFAULT_UNIT_LABEL,
+            tipoContagem: existing?.tipoContagem || tr('units_default'),
             is_deleted: false
         });
 
@@ -803,8 +823,7 @@ const addItemToShoppingList = async (normalizedName, isPromoOnlyFlag = false) =>
         await reloadAppData();
         handleSearchInput();
     } catch (error) {
-        console.error('Erro ao adicionar item:', error);
-        alert('Erro ao adicionar item na lista.');
+        console.error('Error adding item to list:', error);
     }
 };
 
@@ -837,15 +856,15 @@ const renderShoppingAndCart = () => {
             <div class="item-top-row">
                 <div>
                     <span class="item-name">${capitalize(item.nome)}</span>
-                    ${isPromoOnly ? '<span class="badge-promo-only">🎯 Só na promo</span>' : ''}
+                    ${isPromoOnly ? `<span class="badge-promo-only">${tr('promo_only_flag')}</span>` : ''}
                 </div>
                 <div class="item-row-actions">
-                    <button type="button" class="edit-item-btn" title="Corrigir nome">✏️</button>
-                    <button type="button" class="delete-item-btn" title="Remover da lista">✕</button>
+                    <button type="button" class="edit-item-btn">✏️</button>
+                    <button type="button" class="delete-item-btn">✕</button>
                 </div>
             </div>
             <div class="price-hint">${buildPriceSummaryHTML(prod)}</div>
-            <button type="button" class="buy-button">Comprei!</button>
+            <button type="button" class="buy-button">${tr('buy_btn')}</button>
         `;
 
         li.querySelector('.edit-item-btn').addEventListener('click', () => {
@@ -869,11 +888,7 @@ const renderShoppingAndCart = () => {
     if (cartCountUI) cartCountUI.textContent = currentCartDocs.length;
 
     if (cartSection) {
-        if (currentCartDocs.length > 0) {
-            cartSection.classList.remove('hidden');
-        } else {
-            cartSection.classList.add('hidden');
-        }
+        cartSection.classList.toggle('hidden', currentCartDocs.length === 0);
     }
 
     currentCartDocs.forEach((item) => {
@@ -884,9 +899,9 @@ const renderShoppingAndCart = () => {
         li.innerHTML = `
             <div class="cart-item-info">
                 <span class="cart-item-name">${capitalize(item.nome)}</span>
-                <span class="cart-item-detail">No carrinho${marketLabel}</span>
+                <span class="cart-item-detail">${tr('in_cart_detail')}${marketLabel}</span>
             </div>
-            <button type="button" class="undo-btn">Desfazer</button>
+            <button type="button" class="undo-btn">${tr('undo_btn')}</button>
         `;
 
         li.querySelector('.undo-btn').addEventListener('click', async () => {
@@ -899,13 +914,80 @@ const renderShoppingAndCart = () => {
 };
 
 // =================================================================
+// BYOK RECEIPT SCANNER WIRING
+// =================================================================
+const setScannerStatus = (message, isError = false) => {
+    if (!receiptScannerStatus) return;
+    receiptScannerStatus.textContent = message;
+    receiptScannerStatus.style.color = isError ? '#b91c1c' : '#0f766e';
+    receiptScannerStatus.classList.toggle('hidden', !message);
+};
+
+if (toggleByokKeyBtn && byokKeyPanel) {
+    toggleByokKeyBtn.addEventListener('click', () => {
+        const isHidden = byokKeyPanel.classList.toggle('hidden');
+        toggleByokKeyBtn.setAttribute('aria-expanded', String(!isHidden));
+        if (!isHidden && byokApiKeyInput && window.ScannerCamera) {
+            byokApiKeyInput.value = window.ScannerCamera.getApiKey();
+            byokApiKeyInput.focus();
+        }
+    });
+}
+
+if (saveByokKeyBtn && byokApiKeyInput) {
+    saveByokKeyBtn.addEventListener('click', () => {
+        if (!window.ScannerCamera) return;
+        window.ScannerCamera.saveApiKey(byokApiKeyInput.value);
+        if (byokKeyPanel) byokKeyPanel.classList.add('hidden');
+        setScannerStatus('OK');
+    });
+}
+
+if (scanReceiptBtn && receiptFileInput) {
+    scanReceiptBtn.addEventListener('click', () => {
+        if (!window.ScannerCamera || !window.ScannerCamera.getApiKey()) {
+            if (byokKeyPanel) byokKeyPanel.classList.remove('hidden');
+            setScannerStatus(tr('byok_key_label'), true);
+            return;
+        }
+        receiptFileInput.value = '';
+        receiptFileInput.click();
+    });
+
+    receiptFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !window.ScannerCamera) return;
+
+        setScannerStatus('...');
+        try {
+            const result = await window.ScannerCamera.processReceiptImage(file);
+            const list = document.getElementById('checkoutItemsList');
+            if (list && Array.isArray(result.itens)) {
+                result.itens.forEach((recItem) => {
+                    const normRec = stripAccents(recItem.nomeNormalizado || recItem.nome);
+                    list.querySelectorAll('.checkout-item-row').forEach((row) => {
+                        const nameEl = row.querySelector('.checkout-item-name');
+                        const inputEl = row.querySelector('.checkout-qty-input');
+                        if (nameEl && inputEl && stripAccents(nameEl.textContent) === normRec) {
+                            inputEl.value = String(recItem.quantidadeComprada || 1);
+                        }
+                    });
+                });
+            }
+            setScannerStatus(`✓ ${result.itens.length}`);
+        } catch (err) {
+            console.error('[Scanner] Receipt OCR failed:', err);
+            setScannerStatus(err.message || 'Error', true);
+        }
+    });
+}
+
+// =================================================================
 // CHECKOUT MODAL: CONFIRM UNITS PER CART ITEM INTO PANTRY
 // =================================================================
 const ensureCheckoutModalDom = () => {
     const modal = document.getElementById('checkoutModal');
-    if (!modal) {
-        return { modal: null, list: null, form: null };
-    }
+    if (!modal) return { modal: null, list: null, form: null };
 
     const list = modal.querySelector('#checkoutItemsList');
     const form = modal.querySelector('#checkoutForm');
@@ -950,15 +1032,14 @@ const ensureCheckoutModalDom = () => {
                         name: normalizeStr(cartItem.nome),
                         current_qty: nextStockQty,
                         list_status: nextStockQty > 0 ? 'awaiting_storage' : 'inactive',
-                        tipoContagem: cartItem.tipoContagem || DEFAULT_UNIT_LABEL
+                        tipoContagem: cartItem.tipoContagem || tr('units_default')
                     });
                 }
 
                 await reloadAppData();
                 closeFn();
             } catch (error) {
-                console.error('Erro ao efetivar compra e atualizar despensa:', error);
-                alert('Erro ao guardar itens na despensa.');
+                console.error('Error finalizing purchase:', error);
             }
         });
     }
@@ -972,11 +1053,12 @@ const openCheckoutModal = () => {
     const { modal, list } = ensureCheckoutModalDom();
     if (!modal || !list) return;
 
+    setScannerStatus('');
     list.innerHTML = '';
 
     currentCartDocs.forEach((cartItem) => {
         const normName = normalizeStr(cartItem.nome);
-        const unitLabel = cartItem.tipoContagem || DEFAULT_UNIT_LABEL;
+        const unitLabel = cartItem.tipoContagem || tr('units_default');
         const defaultUnits = parseNonNegativeInt(cartItem.unidadesCompradas, 1) || 1;
 
         const li = document.createElement('li');
@@ -987,7 +1069,7 @@ const openCheckoutModal = () => {
                 <span class="checkout-item-unit">${unitLabel}</span>
             </div>
             <div class="pantry-stepper">
-                <button type="button" class="secondary-btn checkout-step-btn" data-delta="-1" aria-label="Diminuir unidades de ${capitalize(normName)}">−</button>
+                <button type="button" class="secondary-btn checkout-step-btn" data-delta="-1">−</button>
                 <input
                     type="number"
                     class="checkout-qty-input"
@@ -998,7 +1080,7 @@ const openCheckoutModal = () => {
                     inputmode="numeric"
                     required
                 >
-                <button type="button" class="secondary-btn checkout-step-btn" data-delta="1" aria-label="Aumentar unidades de ${capitalize(normName)}">+</button>
+                <button type="button" class="secondary-btn checkout-step-btn" data-delta="1">+</button>
             </div>
         `;
 
@@ -1049,7 +1131,7 @@ if (editNewNameInput) {
 
         if (editMergeHint) {
             if (newNorm && newNorm !== oldNorm && findCatalogItemByName(newNorm)) {
-                editMergeHint.textContent = `⚠️ "${capitalize(newNorm)}" já existe no catálogo! Ao salvar, os históricos de preço serão unificados mantendo os menores valores.`;
+                editMergeHint.textContent = tr('merge_hint', { name: capitalize(newNorm) });
                 editMergeHint.classList.remove('hidden');
             } else {
                 editMergeHint.classList.add('hidden');
@@ -1108,17 +1190,13 @@ if (editNameForm) {
                 await upsertItem(mergedData);
                 await deleteItemLogical(oldProd.id);
             } else if (oldProd) {
-                await upsertItem({
-                    id: oldProd.id,
-                    name: newNorm
-                });
+                await upsertItem({ id: oldProd.id, name: newNorm });
             }
 
             await reloadAppData();
             closeEditNameModal();
         } catch (error) {
-            console.error('Erro ao renomear produto:', error);
-            alert('Erro ao salvar a alteração do nome.');
+            console.error('Error renaming product:', error);
         }
     });
 }
@@ -1134,9 +1212,9 @@ const loadMarketsDropdown = async () => {
         if (item.melhorMercadoNormal) marketsSet.add(item.melhorMercadoNormal);
     });
 
-    const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b));
 
-    modalMarketSelect.innerHTML = '<option value="">-- Selecione o mercado --</option>';
+    modalMarketSelect.innerHTML = `<option value="">${tr('market_select_placeholder')}</option>`;
 
     markets.forEach((m) => {
         const opt = document.createElement('option');
@@ -1147,7 +1225,7 @@ const loadMarketsDropdown = async () => {
 
     const newOpt = document.createElement('option');
     newOpt.value = '__NEW__';
-    newOpt.textContent = '+ Cadastrar novo mercado...';
+    newOpt.textContent = tr('market_new_option');
     modalMarketSelect.appendChild(newOpt);
 };
 
@@ -1179,7 +1257,10 @@ const updateUnitPreview = () => {
         modalMeasureQty.value,
         selectedUnit
     );
-    unitPreviewHint.textContent = `Custo unitário: $${unitPrice.toFixed(2)} / ${baseLabel}`;
+    unitPreviewHint.textContent = tr('unit_cost_preview', {
+        price: unitPrice.toFixed(2),
+        unit: baseLabel
+    });
 };
 
 if (modalPriceInput) modalPriceInput.addEventListener('input', updateUnitPreview);
@@ -1192,7 +1273,7 @@ const openBuyModal = async (itemId, normName) => {
 
     modalItemId.value = itemId;
     modalItemName.value = normName;
-    modalProductTitle.textContent = `Comprei: ${capitalize(normName)}`;
+    modalProductTitle.textContent = tr('modal_buy_title', { name: capitalize(normName) });
     modalPriceInput.value = '';
     modalNewMarketInput.value = '';
     modalNewMarketInput.classList.add('hidden');
@@ -1235,18 +1316,12 @@ if (buyForm) {
         const isPromo = modalIsPromo.checked;
         const soNaPromo = modalSoNaPromo.checked;
 
-        if (isNaN(pricePaid) || pricePaid <= 0) {
-            alert('Informe um valor válido.');
-            return;
-        }
+        if (isNaN(pricePaid) || pricePaid <= 0) return;
 
         let marketName = modalMarketSelect.value;
         if (marketName === '__NEW__') {
             marketName = modalNewMarketInput.value.trim();
-            if (!marketName) {
-                alert('Digite o nome do novo mercado.');
-                return;
-            }
+            if (!marketName) return;
             saveStoredMarket(marketName);
         }
 
@@ -1297,8 +1372,7 @@ if (buyForm) {
             await reloadAppData();
             closeBuyModal();
         } catch (error) {
-            console.error('Erro ao registrar compra:', error);
-            alert('Erro ao salvar compra.');
+            console.error('Error registering purchase:', error);
         }
     });
 }

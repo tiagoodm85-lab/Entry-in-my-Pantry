@@ -33,7 +33,7 @@
 
   /**
    * Normalizes a product name for accent-insensitive, case-insensitive matching
-   * across Firestore collections (`estoque`, `lista_compras`, `aguardando_guardar`).
+   * across storage records.
    *
    * @param {string} rawText - Raw product name or receipt label.
    * @returns {string} Normalized alphanumeric string with single spaces.
@@ -189,7 +189,7 @@
       "Rules:",
       "- Exclude taxes (HST/GST), subtotals, totals, payment lines, loyalty points, and discounts.",
       "- Translate cryptic receipt abbreviations (e.g., 'GRT VAL MLK 2%' -> 'Leite').",
-      "- quantityComprada MUST be a positive whole integer (packages/units bought). Use explicit multipliers (e.g., '2 x', '3 @') when present.",
+      "- quantidadeComprada MUST be a positive whole integer (packages/units bought). Use explicit multipliers (e.g., '2 x', '3 @') when present.",
       "- Extract weight/volume (kg, g, lb, L, ml) into volumePorUnidade (number) and unidadeMedida (string) ONLY as reference metadata.",
       "- localSugerido must be one of: geladeira, despensa, freezer, fruteira.",
       "- tipoItem must be one of: alimento, bebida, limpeza, higiene, outro.",
@@ -341,15 +341,15 @@
   // =========================================================================
 
   /**
-   * Merges extracted receipt items with the current `aguardando_guardar` queue
-   * and `estoque` snapshot in memory without mutating Firestore.
+   * Merges extracted receipt items with the current awaiting queue and stock snapshot
+   * in memory without mutating persistent storage.
    *
    * Why: ensures items already checked into the cart are consolidated into one
    * review card, while cart-only items remain visible for manual adjustment or discard.
    *
    * @param {Array<Object>} receiptItems - Items returned by `processReceiptImage`.
-   * @param {Array<Object>} awaitingItems - Snapshot docs from `aguardando_guardar`.
-   * @param {Array<Object>} stockItems - Snapshot docs from `estoque`.
+   * @param {Array<Object>} awaitingItems - Snapshot docs from awaiting queue.
+   * @param {Array<Object>} stockItems - Snapshot docs from pantry inventory.
    * @returns {Array<Object>} Unified staging array ready for the review modal.
    */
   function mergeReceiptWithCart(receiptItems, awaitingItems, stockItems) {

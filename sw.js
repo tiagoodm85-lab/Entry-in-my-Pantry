@@ -1,30 +1,41 @@
 /**
  * @fileoverview Offline-first Service Worker for Entry in my Pantry PWA.
- * @architecture Caches local static assets on install and serves cache-first with
- * network fallback so the app opens reliably without internet connectivity.
+ * @architecture Caches local static assets (including i18n.js, support-kb.json,
+ * and support-widget.js) on install and serves cache-first with network fallback
+ * so the app opens reliably without internet connectivity.
  */
 
-const CACHE_NAME = 'entry-in-my-pantry-offline-v1';
+const CACHE_NAME = 'entry-in-my-pantry-offline-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './style.css',
   './manifest.json',
+  './i18n.js',
   './db-indexeddb.js',
   './backup-restore.js',
   './scanner-camera.js',
-  './script.js'
+  './script.js',
+  './support-kb.json',
+  './support-widget.js'
 ];
 
+// =================================================================
+// INSTALL: PRE-CACHE OFFLINE APP SHELL
+// =================================================================
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(ASSETS_TO_CACHE);
     })
   );
+  // Why: activate the updated worker immediately so users get the latest offline bundle.
   self.skipWaiting();
 });
 
+// =================================================================
+// ACTIVATE: PURGE OUTDATED CACHES
+// =================================================================
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -38,6 +49,9 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// =================================================================
+// FETCH: CACHE-FIRST WITH NETWORK FALLBACK
+// =================================================================
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
