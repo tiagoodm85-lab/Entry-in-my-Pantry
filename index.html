@@ -93,6 +93,29 @@
                 </button>
                 <ul id="zeroStockList" class="pantry-list zero-stock-list hidden"></ul>
             </section>
+
+            <!-- Portable JSON Backup & Restore Panel (100% offline-first portability) -->
+            <section class="shopping-item backup-restore-panel" aria-label="Backup e Restauração">
+                <div class="section-header" style="margin-bottom:4px;">
+                    <h2 data-i18n="backup_heading">💾 Backup &amp; Restauração (JSON)</h2>
+                </div>
+                <p class="pantry-helper" data-i18n="backup_helper">
+                    Exporte seus dados para guardar ou transferir para outro aparelho.
+                </p>
+                <div class="backup-mode-row">
+                    <label for="backupRestoreMode" class="backup-mode-label" data-i18n="backup_mode_label">Modo de importação:</label>
+                    <select id="backupRestoreMode" class="backup-mode-select">
+                        <option value="merge" data-i18n="backup_mode_merge">Mesclar com dados atuais</option>
+                        <option value="replace" data-i18n="backup_mode_replace">Substituir tudo</option>
+                    </select>
+                </div>
+                <div class="modal-actions" style="margin-top:6px;">
+                    <button type="button" id="exportBackupBtn" class="secondary-btn backup-action-btn" data-i18n="export_backup_btn">⬇️ Exportar JSON</button>
+                    <button type="button" id="importBackupBtn" class="primary-btn backup-action-btn" data-i18n="import_backup_btn">⬆️ Importar JSON</button>
+                    <input type="file" id="importBackupFileInput" accept=".json,application/json" class="hidden">
+                </div>
+                <small id="backupStatusText" class="backup-status-text hidden"></small>
+            </section>
         </main>
     </div>
 
