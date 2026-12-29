@@ -6,8 +6,8 @@
  * - Pure Vanilla JS (ES5/ES6 browser global `window.ScannerCamera`) with zero build steps.
  * - Compresses receipt photos client-side via HTML5 Canvas before sending to Gemini Vision.
  * - Reads user-supplied API key exclusively from `localStorage` (BYOK — Bring Your Own Key).
- * - Never writes directly to Firestore; returns normalized staging data to `script.js`
- *   so the user can review and merge with `aguardando_guardar` before `writeBatch()`.
+ * - Never writes directly to IndexedDB or Firestore; returns normalized staging data to `script.js`
+ *   so the user can review and reconcile items before confirming checkout.
  * - Provides optional barcode scanning via native `BarcodeDetector` + Open Food Facts API.
  */
 
@@ -155,11 +155,11 @@
   }
 
   // =========================================================================
-  // GEMINI VISION RECEIPT EXTRACTION (ADR-001.6 / ADR-001.11 / ADR-001.18)
+  // GEMINI VISION RECEIPT EXTRACTION
   // =========================================================================
 
   /**
-   * Builds the extraction prompt enforcing the exact JSON contract defined in ADR-001.11.
+   * Builds the extraction prompt enforcing the structured JSON receipt contract.
    *
    * @returns {string} System/user prompt for Gemini Vision.
    */
@@ -282,6 +282,7 @@
     }
 
     const compressed = await compressImageToBase64(file);
+    // Why: plain URL string is required; markdown-wrapped URLs break fetch().
     const endpoint =
       "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
       encodeURIComponent(GEMINI_MODEL) +
@@ -337,20 +338,17 @@
   }
 
   // =========================================================================
-  // CART & INVENTORY MERGE ENGINE (IN-MEMORY, PRE-WRITEBATCH)
+  // CART & INVENTORY MERGE ENGINE (IN-MEMORY RECONCILIATION)
   // =========================================================================
 
   /**
    * Merges extracted receipt items with the current awaiting queue and stock snapshot
    * in memory without mutating persistent storage.
    *
-   * Why: ensures items already checked into the cart are consolidated into one
-   * review card, while cart-only items remain visible for manual adjustment or discard.
-   *
    * @param {Array<Object>} receiptItems - Items returned by `processReceiptImage`.
-   * @param {Array<Object>} awaitingItems - Snapshot docs from awaiting queue.
+   * @param {Array<Object>} awaitingItems - Snapshot docs from cart / awaiting queue.
    * @param {Array<Object>} stockItems - Snapshot docs from pantry inventory.
-   * @returns {Array<Object>} Unified staging array ready for the review modal.
+   * @returns {Array<Object>} Unified staging array ready for visual reconciliation.
    */
   function mergeReceiptWithCart(receiptItems, awaitingItems, stockItems) {
     const safeReceipt = Array.isArray(receiptItems) ? receiptItems : [];
@@ -359,7 +357,7 @@
 
     const awaitingByNorm = new Map();
     safeAwaiting.forEach((doc) => {
-      const key = normalizeName(doc.nomeNormalizado || doc.nome);
+      const key = normalizeName(doc.nomeNormalizado || doc.nome || doc.name);
       if (key && !awaitingByNorm.has(key)) {
         awaitingByNorm.set(key, doc);
       }
@@ -367,7 +365,7 @@
 
     const stockByNorm = new Map();
     safeStock.forEach((doc) => {
-      const key = normalizeName(doc.nomeNormalizado || doc.nome);
+      const key = normalizeName(doc.nomeNormalizado || doc.nome || doc.name);
       if (key && !stockByNorm.has(key)) {
         stockByNorm.set(key, doc);
       }
@@ -403,9 +401,9 @@
       });
     });
 
-    // Preserve cart items that were not detected in the receipt photo.
+    // Preserve cart/list items that were not detected in the receipt photo.
     safeAwaiting.forEach((doc, index) => {
-      const key = normalizeName(doc.nomeNormalizado || doc.nome);
+      const key = normalizeName(doc.nomeNormalizado || doc.nome || doc.name);
       if (!key || matchedAwaitingKeys.has(key)) {
         return;
       }
@@ -413,7 +411,7 @@
       const stockDoc = stockByNorm.get(key) || null;
       staging.push({
         idTemp: "cart_" + Date.now() + "_" + index,
-        nome: doc.nome,
+        nome: doc.nome || doc.name,
         nomeNormalizado: key,
         textoOriginalRecibo: "",
         quantidadeComprada: Math.max(1, Math.round(Number(doc.quantidadeComprada) || 1)),

@@ -1,12 +1,10 @@
 /**
  * @fileoverview Main application controller for Tio do Estoque / Entry in my Pantry PWA.
  * @architecture Coordinates shopping list, cart state, price history autocomplete,
- * dismissible suggestion state (re-accessible via autocomplete search), product renaming/merging,
- * flat Pantry management in "Unidades" (no location filter chips in MVP), hiding zero-stock
- * items from the main active list while exposing a collapsible "Zerados (X)" drawer for 1-tap
- * list re-addition, backstage minimum threshold configuration, batch unit confirmation when
- * finalizing cart items into household stock, local-first IndexedDB persistence, and
- * JSON backup export/import (merge or replace modes).
+ * dismissible suggestion state, product renaming/merging, flat Pantry management in "Unidades",
+ * collapsible "Zerados (X)" drawer, backstage minimum threshold configuration, alphabetical
+ * sorting (A-Z) across all lists, BYOK receipt scanner integration with 3-group visual
+ * reconciliation, local-first IndexedDB persistence, and JSON backup export/import.
  */
 
 // =================================================================
@@ -94,7 +92,7 @@ const backupRestoreMode = document.getElementById('backupRestoreMode');
 const backupStatusText = document.getElementById('backupStatusText');
 
 // =================================================================
-// NORMALIZATION & UNIT PRICE UTILITIES
+// NORMALIZATION, SORTING & UNIT PRICE UTILITIES
 // =================================================================
 const normalizeStr = (str) => (str || '').toString().trim().toLowerCase();
 
@@ -103,6 +101,18 @@ const stripAccents = (str) => {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ');
+};
+
+/**
+ * Deterministic accent-insensitive alphabetical comparator (A–Z).
+ * @param {Object} a - Item with `nome` or `name`.
+ * @param {Object} b - Item with `nome` or `name`.
+ * @returns {number}
+ */
+const compareItemsAlphabetically = (a, b) => {
+  const nameA = (a && (a.nome || a.name)) || '';
+  const nameB = (b && (b.nome || b.name)) || '';
+  return String(nameA).localeCompare(String(nameB), 'pt-BR', { sensitivity: 'base' });
 };
 
 const capitalize = (str) => {
@@ -191,7 +201,7 @@ const saveStoredMarket = (marketName) => {
   const exists = markets.some((m) => stripAccents(m) === stripAccents(clean));
   if (!exists) {
     markets.push(clean);
-    markets.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    markets.sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
     localStorage.setItem(MARKETS_STORAGE_KEY, JSON.stringify(markets));
   }
 };
@@ -247,29 +257,21 @@ if (toggleZeroStockBtn) {
 // =================================================================
 const setBackupStatus = (message, isError = false) => {
   if (!backupStatusText) return;
+  backupStatusText.classList.remove('hidden');
   backupStatusText.textContent = message;
-  backupStatusText.style.color = isError ? '#b91c1c' : '';
-};
-
-const resolveBackupModule = () => {
-  if (window.BackupRestoreModule) return window.BackupRestoreModule;
-  return {
-    exportBackupToFile: typeof exportBackupToFile === 'function' ? exportBackupToFile : null,
-    importBackupFromFile: typeof importBackupFromFile === 'function' ? importBackupFromFile : null
-  };
+  backupStatusText.style.color = isError ? '#b91c1c' : '#0f766e';
 };
 
 if (exportBackupBtn) {
   exportBackupBtn.addEventListener('click', async () => {
-    const backupMod = resolveBackupModule();
     exportBackupBtn.disabled = true;
     setBackupStatus('Gerando arquivo de backup...');
 
     try {
-      if (typeof backupMod.exportBackupToFile === 'function') {
-        const result = await backupMod.exportBackupToFile();
-        const count = result?.count ?? currentInventoryDocs.length + currentPendingDocs.length + currentCartDocs.length;
-        setBackupStatus(`Backup exportado com sucesso (${count} itens).`);
+      if (typeof buildPortableBackupPayload === 'function' && typeof downloadBackupJsonFile === 'function') {
+        const payload = await buildPortableBackupPayload();
+        const filename = downloadBackupJsonFile(payload);
+        setBackupStatus(`Backup exportado com sucesso: ${filename}`);
       } else {
         await openDatabase();
         const allItems = await getAllItems();
@@ -322,15 +324,14 @@ if (importBackupBtn && importBackupFileInput) {
       }
     }
 
-    const backupMod = resolveBackupModule();
     importBackupBtn.disabled = true;
     setBackupStatus('Importando backup...');
 
     try {
-      if (typeof backupMod.importBackupFromFile === 'function') {
-        const result = await backupMod.importBackupFromFile(file, { mode });
-        const importedCount = result?.imported ?? result?.count ?? 0;
-        setBackupStatus(`Backup restaurado (${importedCount} itens, modo: ${mode === 'replace' ? 'substituir' : 'mesclar'}).`);
+      if (typeof parseAndValidateBackupFile === 'function' && typeof restorePortableBackupPayload === 'function') {
+        const parsed = await parseAndValidateBackupFile(file);
+        const result = await restorePortableBackupPayload(parsed, mode);
+        setBackupStatus(`Backup restaurado (${result.restoredCount} itens, modo: ${mode === 'replace' ? 'substituir' : 'mesclar'}).`);
       } else {
         const text = await file.text();
         const parsed = JSON.parse(text);
@@ -340,10 +341,6 @@ if (importBackupBtn && importBackupFileInput) {
         }
 
         await openDatabase();
-        if (mode === 'replace' && typeof clearAllItems === 'function') {
-          await clearAllItems();
-        }
-
         let importedCount = 0;
         for (const entry of items) {
           if (!entry || (!entry.name && !entry.nome)) continue;
@@ -376,12 +373,6 @@ if (importBackupBtn && importBackupFileInput) {
 // =================================================================
 // PANTRY & STOCK LIFECYCLE (IndexedDB)
 // =================================================================
-const findInventoryDocByName = (normName) => {
-  const targetNoAccents = stripAccents(normName);
-  if (!targetNoAccents) return undefined;
-  return currentInventoryDocs.find((doc) => stripAccents(doc.nome) === targetNoAccents);
-};
-
 const findCatalogItemByName = (normName) => {
   const targetNoAccents = stripAccents(normName);
   if (!targetNoAccents) return undefined;
@@ -779,11 +770,12 @@ const reloadAppData = async () => {
       }
     });
 
-    inventoryList.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    // Why: Alphabetical sorting (A–Z, accent/case insensitive) improves scanning speed on mobile.
+    inventoryList.sort(compareItemsAlphabetically);
     currentInventoryDocs = inventoryList;
 
-    currentPendingDocs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    currentCartDocs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    currentPendingDocs.sort(compareItemsAlphabetically);
+    currentCartDocs.sort(compareItemsAlphabetically);
 
     renderShoppingAndCart();
     renderPantryInventory();
@@ -796,12 +788,9 @@ const reloadAppData = async () => {
   }
 };
 
-const loadCatalogCache = async () => {
-  await reloadAppData();
-};
-
 document.addEventListener('DOMContentLoaded', async () => {
   await reloadAppData();
+  ensureCheckoutModalDom();
 });
 
 // =================================================================
@@ -829,6 +818,7 @@ const handleSearchInput = () => {
       matches.push(prod);
     }
   });
+  matches.sort(compareItemsAlphabetically);
 
   if (autocompleteDropdown) {
     autocompleteDropdown.innerHTML = '';
@@ -1038,7 +1028,40 @@ const renderShoppingAndCart = () => {
 };
 
 // =================================================================
-// CHECKOUT MODAL: CONFIRM UNITS PER CART ITEM INTO PANTRY
+// RECEIPT RECONCILIATION VISUAL PANEL (3 GROUPS, READ-ONLY VIEW)
+// =================================================================
+const renderReceiptReconciliationPanel = (stagingItems, containerEl) => {
+  if (!containerEl) return;
+
+  const safeItems = Array.isArray(stagingItems) ? stagingItems : [];
+  const matched = safeItems.filter((i) => i.statusBadge === 'merged').sort(compareItemsAlphabetically);
+  const extraOnReceipt = safeItems.filter((i) => i.statusBadge === 'new').sort(compareItemsAlphabetically);
+  const missingFromReceipt = safeItems.filter((i) => i.statusBadge === 'cart_only').sort(compareItemsAlphabetically);
+
+  const buildGroupHtml = (title, borderColor, bgColor, textColor, items, badgePrefix) => {
+    const rows = items.length > 0
+      ? items.map((item) => `<li style="font-size:0.85rem;color:${textColor};margin:3px 0;">${badgePrefix} <strong>${capitalize(item.nome)}</strong> (${item.quantidadeComprada})</li>`).join('')
+      : `<li style="font-size:0.82rem;color:#64748b;font-style:italic;">Nenhum item</li>`;
+
+    return `
+      <div style="border-left:4px solid ${borderColor};background:${bgColor};padding:8px 10px;border-radius:8px;margin-top:8px;">
+        <div style="font-size:0.82rem;font-weight:700;color:${textColor};margin-bottom:4px;">${title} (${items.length})</div>
+        <ul style="list-style:none;padding:0;margin:0;">${rows}</ul>
+      </div>
+    `;
+  };
+
+  containerEl.innerHTML =
+    `<div style="font-size:0.8rem;font-weight:700;color:#334155;margin-top:6px;">Conferência visual da nota (informativo):</div>` +
+    buildGroupHtml('✅ Na nota e na lista (Bateu)', '#16a34a', '#f0fdf4', '#166534', matched, '•') +
+    buildGroupHtml('➕ Na nota e fora da lista (Extra)', '#2563eb', '#eff6ff', '#1e40af', extraOnReceipt, '•') +
+    buildGroupHtml('⚠️ Na lista e fora da nota (Faltou)', '#d97706', '#fffbeb', '#92400e', missingFromReceipt, '•');
+
+  containerEl.classList.remove('hidden');
+};
+
+// =================================================================
+// CHECKOUT MODAL: CONFIRM UNITS & BYOK RECEIPT SCANNER
 // =================================================================
 const ensureCheckoutModalDom = () => {
   const modal = document.getElementById('checkoutModal');
@@ -1051,6 +1074,31 @@ const ensureCheckoutModalDom = () => {
   const closeBtn = modal.querySelector('#closeCheckoutModalBtn');
   const cancelBtn = modal.querySelector('#cancelCheckoutModalBtn');
 
+  // Scanner & BYOK elements
+  const scanReceiptBtn = modal.querySelector('#scanReceiptBtn');
+  const toggleByokKeyBtn = modal.querySelector('#toggleByokKeyBtn');
+  const byokKeyPanel = modal.querySelector('#byokKeyPanel');
+  const byokApiKeyInput = modal.querySelector('#byokApiKeyInput');
+  const saveByokKeyBtn = modal.querySelector('#saveByokKeyBtn');
+  const receiptFileInput = modal.querySelector('#receiptFileInput');
+  const receiptScannerStatus = modal.querySelector('#receiptScannerStatus');
+
+  let reconciliationBox = modal.querySelector('#receiptReconciliationBox');
+  if (!reconciliationBox && form) {
+    reconciliationBox = document.createElement('div');
+    reconciliationBox.id = 'receiptReconciliationBox';
+    reconciliationBox.className = 'hidden';
+    reconciliationBox.style.marginBottom = '12px';
+    form.parentNode.insertBefore(reconciliationBox, form);
+  }
+
+  const setScannerStatus = (msg, isError = false) => {
+    if (!receiptScannerStatus) return;
+    receiptScannerStatus.textContent = msg;
+    receiptScannerStatus.style.color = isError ? '#b91c1c' : '#0f766e';
+    receiptScannerStatus.classList.remove('hidden');
+  };
+
   const closeFn = () => modal.classList.add('hidden');
   if (closeBtn && !closeBtn.dataset.bound) {
     closeBtn.dataset.bound = 'true';
@@ -1059,6 +1107,110 @@ const ensureCheckoutModalDom = () => {
   if (cancelBtn && !cancelBtn.dataset.bound) {
     cancelBtn.dataset.bound = 'true';
     cancelBtn.addEventListener('click', closeFn);
+  }
+
+  if (toggleByokKeyBtn && byokKeyPanel && !toggleByokKeyBtn.dataset.bound) {
+    toggleByokKeyBtn.dataset.bound = 'true';
+    toggleByokKeyBtn.addEventListener('click', () => {
+      const willOpen = byokKeyPanel.classList.contains('hidden');
+      byokKeyPanel.classList.toggle('hidden', !willOpen);
+      toggleByokKeyBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen && byokApiKeyInput && window.ScannerCamera) {
+        byokApiKeyInput.value = window.ScannerCamera.getApiKey() || '';
+        byokApiKeyInput.focus();
+      }
+    });
+  }
+
+  if (saveByokKeyBtn && byokApiKeyInput && !saveByokKeyBtn.dataset.bound) {
+    saveByokKeyBtn.dataset.bound = 'true';
+    saveByokKeyBtn.addEventListener('click', () => {
+      if (!window.ScannerCamera) {
+        setScannerStatus('Módulo de scanner não carregado.', true);
+        return;
+      }
+      const key = byokApiKeyInput.value.trim();
+      window.ScannerCamera.saveApiKey(key);
+      if (key) {
+        setScannerStatus('✓ Chave API Gemini salva neste aparelho.');
+        if (byokKeyPanel) byokKeyPanel.classList.add('hidden');
+        if (toggleByokKeyBtn) toggleByokKeyBtn.setAttribute('aria-expanded', 'false');
+      } else {
+        setScannerStatus('Chave API removida deste aparelho.');
+      }
+    });
+  }
+
+  if (scanReceiptBtn && receiptFileInput && !scanReceiptBtn.dataset.bound) {
+    scanReceiptBtn.dataset.bound = 'true';
+    scanReceiptBtn.addEventListener('click', () => {
+      if (!window.ScannerCamera) {
+        setScannerStatus('Módulo de scanner não encontrado.', true);
+        return;
+      }
+      const existingKey = window.ScannerCamera.getApiKey();
+      if (!existingKey) {
+        if (byokKeyPanel) byokKeyPanel.classList.remove('hidden');
+        if (toggleByokKeyBtn) toggleByokKeyBtn.setAttribute('aria-expanded', 'true');
+        if (byokApiKeyInput) byokApiKeyInput.focus();
+        setScannerStatus('Configure sua chave API Gemini no painel acima antes de escanear.', true);
+        return;
+      }
+      receiptFileInput.value = '';
+      receiptFileInput.click();
+    });
+  }
+
+  if (receiptFileInput && !receiptFileInput.dataset.bound) {
+    receiptFileInput.dataset.bound = 'true';
+    receiptFileInput.addEventListener('change', async (e) => {
+      const file = e.target && e.target.files && e.target.files[0];
+      if (!file || !window.ScannerCamera) return;
+
+      if (scanReceiptBtn) scanReceiptBtn.disabled = true;
+      setScannerStatus('Lendo recibo com Gemini Vision...');
+
+      try {
+        const result = await window.ScannerCamera.processReceiptImage(file);
+        const receiptItems = Array.isArray(result && result.itens) ? result.itens : [];
+
+        // Compare receipt items against current cart (and pending list if cart is empty).
+        const expectedList = currentCartDocs.length > 0 ? currentCartDocs : currentPendingDocs;
+        const staging = window.ScannerCamera.mergeReceiptWithCart(
+          receiptItems,
+          expectedList,
+          currentInventoryDocs
+        );
+
+        renderReceiptReconciliationPanel(staging, reconciliationBox);
+
+        // Pre-fill matching quantities inside checkout inputs without altering stock yet.
+        if (list) {
+          const qtyByNorm = new Map();
+          staging.forEach((st) => {
+            if (st.statusBadge === 'merged') {
+              qtyByNorm.set(stripAccents(st.nomeNormalizado || st.nome), st.quantidadeComprada);
+            }
+          });
+          list.querySelectorAll('.checkout-qty-input').forEach((input) => {
+            const cartItem = currentCartDocs.find((c) => c.id === input.dataset.cartId);
+            if (!cartItem) return;
+            const normKey = stripAccents(cartItem.nome);
+            if (qtyByNorm.has(normKey)) {
+              input.value = String(qtyByNorm.get(normKey));
+            }
+          });
+        }
+
+        setScannerStatus(`✓ Recibo lido (${receiptItems.length} itens encontrados). Veja a conferência abaixo.`);
+      } catch (err) {
+        console.error('[Scanner] Erro ao processar recibo:', err);
+        setScannerStatus(`Erro ao ler recibo: ${err && err.message ? err.message : 'falha na leitura.'}`, true);
+      } finally {
+        if (scanReceiptBtn) scanReceiptBtn.disabled = false;
+        receiptFileInput.value = '';
+      }
+    });
   }
 
   if (form && !form.dataset.bound) {
@@ -1102,14 +1254,19 @@ const ensureCheckoutModalDom = () => {
     });
   }
 
-  return { modal, list, form };
+  return { modal, list, form, reconciliationBox };
 };
 
 const openCheckoutModal = () => {
   if (currentCartDocs.length === 0) return;
 
-  const { modal, list } = ensureCheckoutModalDom();
+  const { modal, list, reconciliationBox } = ensureCheckoutModalDom();
   if (!modal || !list) return;
+
+  if (reconciliationBox) {
+    reconciliationBox.innerHTML = '';
+    reconciliationBox.classList.add('hidden');
+  }
 
   list.innerHTML = '';
 
@@ -1273,7 +1430,7 @@ const loadMarketsDropdown = async () => {
     if (item.melhorMercadoNormal) marketsSet.add(item.melhorMercadoNormal);
   });
 
-  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 
   modalMarketSelect.innerHTML = '<option value="">-- Selecione o mercado --</option>';
 
@@ -1338,9 +1495,11 @@ const openBuyModal = async (itemId, normName) => {
   modalIsPromo.checked = false;
   modalSoNaPromo.checked = prod?.soNaPromo || false;
 
-  const savedQty = prod?.ultimaMedidaQtd || 1;
+  // Why: Leave measure empty for new items without history so users explicitly confirm size/weight.
+  const hasSavedMeasure = Number(prod?.ultimaMedidaQtd) > 0;
+  modalMeasureQty.value = hasSavedMeasure ? String(prod.ultimaMedidaQtd) : '';
+
   const savedUnit = prod?.ultimaMedidaUnidade || 'un';
-  modalMeasureQty.value = savedQty;
   selectedUnit = savedUnit;
 
   unitPills.forEach((p) => {
@@ -1370,12 +1529,17 @@ if (buyForm) {
     const itemId = modalItemId.value;
     const normName = normalizeStr(modalItemName.value);
     const pricePaid = parseFloat(modalPriceInput.value);
-    const measureQty = parseFloat(modalMeasureQty.value) || 1;
+    const measureQty = parseFloat(modalMeasureQty.value);
     const isPromo = modalIsPromo.checked;
     const soNaPromo = modalSoNaPromo.checked;
 
     if (isNaN(pricePaid) || pricePaid <= 0) {
       alert('Informe um valor válido.');
+      return;
+    }
+
+    if (isNaN(measureQty) || measureQty <= 0) {
+      alert('Informe o tamanho / peso da embalagem.');
       return;
     }
 
@@ -1441,5 +1605,3 @@ if (buyForm) {
     }
   });
 }
-
-// Application bootstrap
