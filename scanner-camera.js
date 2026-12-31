@@ -21,7 +21,12 @@
   const STORAGE_KEY_GEMINI = "pantry_byok_gemini_api_key";
   const MAX_IMAGE_WIDTH = 1280;
   const JPEG_QUALITY = 0.75;
-  const GEMINI_MODEL = "gemini-2.0-flash";
+  // gemini-2.0-flash was shut down by Google on 2026-06-01 (Gemini API
+  // deprecations page); gemini-3.6-flash is the replacement Google names.
+  const GEMINI_MODEL = "gemini-3.6-flash";
+  const GEMINI_TIMEOUT_MS = 30000;
+  const OPEN_FOOD_FACTS_TIMEOUT_MS = 10000;
+  const MAX_RECEIPT_FILE_BYTES = 15 * 1024 * 1024; // 15 MB before compression
   const LOW_CONFIDENCE_THRESHOLD = 0.75;
 
   const VALID_STORAGE_LOCATIONS = ["geladeira", "despensa", "freezer", "fruteira"];
@@ -266,6 +271,53 @@
   }
 
   /**
+   * Builds the Gemini generateContent endpoint. The API key is sent via the
+   * `x-goog-api-key` header, never in the URL (URLs end up in logs/history).
+   * @returns {string} Well-formed endpoint URL without credentials.
+   */
+  function buildGeminiEndpoint() {
+    return (
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(GEMINI_MODEL) +
+      ":generateContent"
+    );
+  }
+
+  /**
+   * Builds the Open Food Facts product lookup URL for a barcode.
+   * @param {string} cleanCode - Digits-only barcode.
+   * @returns {string} Well-formed URL.
+   */
+  function buildOpenFoodFactsUrl(cleanCode) {
+    return (
+      "https://world.openfoodfacts.org/api/v2/product/" +
+      encodeURIComponent(cleanCode) +
+      ".json?fields=product_name,product_name_pt,brands,quantity"
+    );
+  }
+
+  /**
+   * fetch() with an AbortController timeout so a hung network cannot leave
+   * the scanner spinning forever.
+   */
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await fetch(url, controller ? { ...options, signal: controller.signal } : options);
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        const timeoutErr = new Error("Request timed out after " + Math.round(timeoutMs / 1000) + "s.");
+        timeoutErr.code = "REQUEST_TIMEOUT";
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /**
    * Compresses a receipt image and extracts structured items via Gemini Vision (BYOK).
    *
    * @param {File|Blob} file - Receipt image captured by camera or picked from gallery.
@@ -281,13 +333,14 @@
       throw error;
     }
 
+    if (file && typeof file.size === "number" && file.size > MAX_RECEIPT_FILE_BYTES) {
+      throw new Error("Receipt image is too large (max 15 MB).");
+    }
+    if (file && file.type && !String(file.type).startsWith("image/")) {
+      throw new Error("Receipt file is not an image.");
+    }
     const compressed = await compressImageToBase64(file);
-    // Why: plain URL string is required; markdown-wrapped URLs break fetch().
-    const endpoint =
-      "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
-      encodeURIComponent(GEMINI_MODEL) +
-      ":generateContent?key=" +
-      encodeURIComponent(apiKey);
+    const endpoint = buildGeminiEndpoint();
 
     const requestBody = {
       contents: [
@@ -304,16 +357,19 @@
         }
       ],
       generationConfig: {
-        temperature: 0.1,
+        // No temperature: Gemini 3.x models deprecate sampling parameters.
         responseMimeType: "application/json"
       }
     };
 
-    const response = await fetch(endpoint, {
+    const response = await fetchWithTimeout(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey
+      },
       body: JSON.stringify(requestBody)
-    });
+    }, GEMINI_TIMEOUT_MS);
 
     if (!response.ok) {
       const errText = await response.text().catch(() => "");
@@ -477,12 +533,9 @@
       return null;
     }
 
-    const url =
-      "[https://world.openfoodfacts.org/api/v2/product/](https://world.openfoodfacts.org/api/v2/product/)" +
-      encodeURIComponent(cleanCode) +
-      ".json?fields=product_name,product_name_pt,brands,quantity";
+    const url = buildOpenFoodFactsUrl(cleanCode);
 
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url, {}, OPEN_FOOD_FACTS_TIMEOUT_MS);
     if (!response.ok) {
       return null;
     }
@@ -516,6 +569,9 @@
   // =========================================================================
 
   global.ScannerCamera = {
+    GEMINI_MODEL,
+    buildGeminiEndpoint,
+    buildOpenFoodFactsUrl,
     normalizeName,
     getApiKey,
     saveApiKey,

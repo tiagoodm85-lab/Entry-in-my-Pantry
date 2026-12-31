@@ -230,6 +230,9 @@
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay) toggleWidget(false);
     });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen) toggleWidget(false);
+    });
 
     const searchInput = overlay.querySelector("#swSearchInput");
     searchInput.addEventListener("input", (e) => {
@@ -297,14 +300,22 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "sw-q";
-      btn.innerHTML = `<span>${entry.question}</span><span aria-hidden="true">▾</span>`;
+      btn.setAttribute("aria-expanded", "false");
+      const qSpan = document.createElement("span");
+      qSpan.textContent = entry.question;
+      const chevron = document.createElement("span");
+      chevron.setAttribute("aria-hidden", "true");
+      chevron.textContent = "▾";
+      btn.appendChild(qSpan);
+      btn.appendChild(chevron);
 
       const ans = document.createElement("div");
       ans.className = "sw-a";
       ans.textContent = entry.answer;
 
       btn.addEventListener("click", () => {
-        li.classList.toggle("sw-expanded");
+        const expanded = li.classList.toggle("sw-expanded");
+        btn.setAttribute("aria-expanded", String(expanded));
       });
 
       li.appendChild(btn);
