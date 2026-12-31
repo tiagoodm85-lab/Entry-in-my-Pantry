@@ -120,6 +120,18 @@ const capitalize = (str) => {
   return str.charAt(0).toUpperCase() + str.slice(1);
 };
 
+/**
+ * Escapes user-controlled text before interpolation into innerHTML templates.
+ * Item and market names can come from imported backups, so they must never
+ * be parsed as markup (stored XSS could reach the BYOK key in localStorage).
+ */
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
 const parseNonNegativeInt = (value, fallback = 0) => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return fallback;
@@ -160,21 +172,21 @@ const buildPriceSummaryHTML = (product) => {
 
   if (product.melhorPrecoPromo && product.melhorPrecoPromo !== Infinity) {
     const unitTxt = product.melhorUnitPromo
-      ? ` ($${Number(product.melhorUnitPromo).toFixed(2)}/${product.baseLabel || 'un'})`
+      ? ` ($${Number(product.melhorUnitPromo).toFixed(2)}/${escapeHtml(product.baseLabel || 'un')})`
       : '';
-    parts.push(`🏷️ <strong>Promo:</strong> $${Number(product.melhorPrecoPromo).toFixed(2)}${unitTxt} (${product.melhorMercadoPromo || ''})`);
+    parts.push(`🏷️ <strong>Promo:</strong> $${Number(product.melhorPrecoPromo).toFixed(2)}${unitTxt} (${escapeHtml(product.melhorMercadoPromo || '')})`);
   }
 
   if (product.melhorPrecoNormal && product.melhorPrecoNormal !== Infinity) {
-    parts.push(`💵 <strong>Normal:</strong> $${Number(product.melhorPrecoNormal).toFixed(2)} (${product.melhorMercadoNormal || ''})`);
+    parts.push(`💵 <strong>Normal:</strong> $${Number(product.melhorPrecoNormal).toFixed(2)} (${escapeHtml(product.melhorMercadoNormal || '')})`);
   } else if (product.melhorPreco && product.melhorPreco !== Infinity && parts.length === 0) {
-    parts.push(`⭐ <strong>Melhor:</strong> $${Number(product.melhorPreco).toFixed(2)} (${product.melhorMercado || ''})`);
+    parts.push(`⭐ <strong>Melhor:</strong> $${Number(product.melhorPreco).toFixed(2)} (${escapeHtml(product.melhorMercado || '')})`);
   }
 
   if (product.ultimoPreco) {
     const dt = formatDateShort(product.dataUltimaCompra || product.updated_at);
     const dtTxt = dt ? ` - ${dt}` : '';
-    const marketTxt = product.ultimoMercado ? `${product.ultimoMercado}${dtTxt}` : dt;
+    const marketTxt = product.ultimoMercado ? `${escapeHtml(product.ultimoMercado)}${escapeHtml(dtTxt)}` : escapeHtml(dt);
     parts.push(`🕒 <strong>Último:</strong> $${Number(product.ultimoPreco).toFixed(2)}${marketTxt ? ` (${marketTxt})` : ''}`);
   }
 
@@ -507,18 +519,18 @@ const createActivePantryCard = (item) => {
   li.innerHTML = `
     <div class="item-top-row">
       <div>
-        <span class="item-name">${capitalize(normName)}</span>
+        <span class="item-name">${escapeHtml(capitalize(normName))}</span>
         ${isLowStock ? '<span class="badge-promo-only">⚠️ Repor</span>' : ''}
       </div>
     </div>
     <div class="price-hint">
-      <strong>${qty}</strong> ${unitLabel}
+      <strong>${qty}</strong> ${escapeHtml(unitLabel)}
     </div>
     <div class="pantry-card-actions">
       <div class="pantry-stepper">
-        <button type="button" class="secondary-btn pantry-step-btn" data-delta="-1" ${qty <= 0 ? 'disabled' : ''} aria-label="Diminuir quantidade de ${capitalize(normName)}">−</button>
+        <button type="button" class="secondary-btn pantry-step-btn" data-delta="-1" ${qty <= 0 ? 'disabled' : ''} aria-label="Diminuir quantidade de ${escapeHtml(capitalize(normName))}">−</button>
         <span class="pantry-qty-display">${qty}</span>
-        <button type="button" class="secondary-btn pantry-step-btn" data-delta="1" aria-label="Aumentar quantidade de ${capitalize(normName)}">+</button>
+        <button type="button" class="secondary-btn pantry-step-btn" data-delta="1" aria-label="Aumentar quantidade de ${escapeHtml(capitalize(normName))}">+</button>
       </div>
       <div class="pantry-right-actions">
         <button type="button" class="secondary-btn pantry-min-toggle-btn" title="Ajustar quantidade mínima nos bastidores">Mín: ${minQty}</button>
@@ -582,11 +594,11 @@ const createZeroStockCard = (item) => {
   li.innerHTML = `
     <div class="pantry-card-actions">
       <div>
-        <div class="item-name">${capitalize(normName)}</div>
-        <div class="price-hint">0 ${unitLabel}</div>
+        <div class="item-name">${escapeHtml(capitalize(normName))}</div>
+        <div class="price-hint">0 ${escapeHtml(unitLabel)}</div>
       </div>
       <div class="pantry-right-actions">
-        <button type="button" class="secondary-btn pantry-step-btn zero-inc-btn" aria-label="Adicionar 1 unidade de ${capitalize(normName)} ao estoque">+</button>
+        <button type="button" class="secondary-btn pantry-step-btn zero-inc-btn" aria-label="Adicionar 1 unidade de ${escapeHtml(capitalize(normName))} ao estoque">+</button>
         <button type="button" class="suggestion-add-btn pantry-to-list-btn" ${alreadyInList ? 'disabled' : ''}>
           ${alreadyInList ? '✓ Na lista' : '+ Lista'}
         </button>
@@ -834,7 +846,7 @@ const handleSearchInput = () => {
         div.className = 'suggestion-item';
         div.innerHTML = `
           <div class="suggestion-info">
-            <div class="suggestion-title">${capitalize(prod.nome)} ${promoBadge}</div>
+            <div class="suggestion-title">${escapeHtml(capitalize(prod.nome))} ${promoBadge}</div>
             <div class="suggestion-prices">${buildPriceSummaryHTML(prod)}</div>
           </div>
           <div class="suggestion-actions">
@@ -965,7 +977,7 @@ const renderShoppingAndCart = () => {
     li.innerHTML = `
       <div class="item-top-row">
         <div>
-          <span class="item-name">${capitalize(item.nome)}</span>
+          <span class="item-name">${escapeHtml(capitalize(item.nome))}</span>
           ${isPromoOnly ? '<span class="badge-promo-only">🎯 Só na promo</span>' : ''}
         </div>
         <div class="item-row-actions">
@@ -1006,13 +1018,13 @@ const renderShoppingAndCart = () => {
   }
 
   currentCartDocs.forEach((item) => {
-    const marketLabel = item.mercadoCarrinho ? ` • ${item.mercadoCarrinho}` : '';
+    const marketLabel = item.mercadoCarrinho ? ` • ${escapeHtml(item.mercadoCarrinho)}` : '';
 
     const li = document.createElement('li');
     li.className = 'cart-item';
     li.innerHTML = `
       <div class="cart-item-info">
-        <span class="cart-item-name">${capitalize(item.nome)}</span>
+        <span class="cart-item-name">${escapeHtml(capitalize(item.nome))}</span>
         <span class="cart-item-detail">No carrinho${marketLabel}</span>
       </div>
       <button type="button" class="undo-btn">Desfazer</button>
@@ -1040,7 +1052,7 @@ const renderReceiptReconciliationPanel = (stagingItems, containerEl) => {
 
   const buildGroupHtml = (title, borderColor, bgColor, textColor, items, badgePrefix) => {
     const rows = items.length > 0
-      ? items.map((item) => `<li style="font-size:0.85rem;color:${textColor};margin:3px 0;">${badgePrefix} <strong>${capitalize(item.nome)}</strong> (${item.quantidadeComprada})</li>`).join('')
+      ? items.map((item) => `<li style="font-size:0.85rem;color:${textColor};margin:3px 0;">${badgePrefix} <strong>${escapeHtml(capitalize(item.nome))}</strong> (${escapeHtml(item.quantidadeComprada)})</li>`).join('')
       : `<li style="font-size:0.82rem;color:#64748b;font-style:italic;">Nenhum item</li>`;
 
     return `
@@ -1279,22 +1291,22 @@ const openCheckoutModal = () => {
     li.className = 'checkout-item-row';
     li.innerHTML = `
       <div class="checkout-item-meta">
-        <span class="checkout-item-name">${capitalize(normName)}</span>
-        <span class="checkout-item-unit">${unitLabel}</span>
+        <span class="checkout-item-name">${escapeHtml(capitalize(normName))}</span>
+        <span class="checkout-item-unit">${escapeHtml(unitLabel)}</span>
       </div>
       <div class="pantry-stepper">
-        <button type="button" class="secondary-btn checkout-step-btn" data-delta="-1" aria-label="Diminuir unidades de ${capitalize(normName)}">−</button>
+        <button type="button" class="secondary-btn checkout-step-btn" data-delta="-1" aria-label="Diminuir unidades de ${escapeHtml(capitalize(normName))}">−</button>
         <input
           type="number"
           class="checkout-qty-input"
-          data-cart-id="${cartItem.id}"
+          data-cart-id="${escapeHtml(cartItem.id)}"
           min="0"
           step="1"
           value="${defaultUnits}"
           inputmode="numeric"
           required
         >
-        <button type="button" class="secondary-btn checkout-step-btn" data-delta="1" aria-label="Aumentar unidades de ${capitalize(normName)}">+</button>
+        <button type="button" class="secondary-btn checkout-step-btn" data-delta="1" aria-label="Aumentar unidades de ${escapeHtml(capitalize(normName))}">+</button>
       </div>
     `;
 
