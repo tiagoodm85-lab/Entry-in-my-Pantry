@@ -1,0 +1,83 @@
+# Entry in my Pantry
+
+Lista de compras e controle de despensa **100% offline** (PWA, sem login, sem
+servidor, sem analytics). Fluxo principal: **Lista → Carrinho → Despensa**,
+com histórico de preço por mercado, alerta de estoque mínimo, backup/restauração
+em JSON e scanner de recibo opcional com a chave do próprio usuário
+(BYOK — Bring Your Own Key).
+
+> Nomes por mercado: **Entry in my Pantry** (Canadá), **Tio do Estoque**
+> (Brasil) e **Pantry** nos demais países. É o mesmo app, com
+> tradução/localização PT-BR ⇄ EN.
+
+## Como rodar localmente
+
+Não há build nem dependências. Sirva a pasta com qualquer servidor estático:
+
+```bash
+python3 -m http.server 8000
+# abra http://localhost:8000
+```
+
+Abrir o `index.html` direto do disco (`file://`) também mostra a interface,
+mas service worker e instalação como PWA exigem `http://localhost` ou HTTPS.
+
+## Como testar
+
+Testes lógicos automatizados (Node, sem dependências):
+
+```bash
+node tests/run-tests.js
+```
+
+Eles cobrem: backup malformado não apaga dados, replace válido substitui,
+merge não regride versão, mercados vão e voltam no backup, backup legado
+(`collections`) importa, URLs do scanner bem formadas, paridade de chaves
+PT/EN, trava de duplo toque (idempotência) e troca/persistência de idioma.
+
+Checagem de sintaxe e JSON:
+
+```bash
+for f in *.js; do node --check "$f"; done
+python3 -m json.tool manifest.json > /dev/null
+python3 -m json.tool support-kb.json > /dev/null
+```
+
+Smoke test manual: sirva a pasta (acima), abra no navegador/celular, adicione
+um item, toque em "Comprei!", finalize a compra e confira o item na Despensa.
+Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
+
+## Estrutura de arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `index.html` | Estrutura das telas (Lista, Despensa), modais e registro do service worker |
+| `style.css` | Estilos mobile-first |
+| `script.js` | Controlador principal: lista, carrinho, despensa, mercados, backup (UI), scanner (UI) |
+| `db-indexeddb.js` | Persistência local (IndexedDB): itens, tombstones, export/import atômico |
+| `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
+| `i18n.js` | Dicionário PT-BR/EN, detecção por `navigator.language`, persistência da escolha |
+| `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK) e código de barras (Open Food Facts) |
+| `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
+| `manifest.json` + `sw.js` | PWA instalável e cache offline (subir a versão do cache a cada alteração) |
+| `tests/run-tests.js` | Testes lógicos automatizados (não faz parte do app) |
+
+## Estado e decisões importantes
+
+- **Offline-first de verdade:** os dados vivem no IndexedDB do aparelho.
+  Limpar os dados do navegador ou trocar de origem/aparelho apaga tudo —
+  por isso o backup JSON (itens + mercados) é a rede de segurança, e o app
+  lembra de exportar de tempos em tempos.
+- **Backup seguro:** o arquivo é validado inteiro (schema, tipos, limites)
+  antes de qualquer escrita; "Substituir" roda numa única transação
+  (falha = nada muda); "Mesclar" nunca sobrescreve um item mais novo com
+  um backup velho. Backups antigos (formato `collections`) ainda importam.
+- **Excluir item** usa tombstone (`is_deleted`): some de todas as telas,
+  mas o registro marcado impede que backups antigos o ressuscitem.
+- **Scanner é conferência visual:** lê o recibo, pré-preenche quantidades e
+  mostra o que bateu/faltou/sobrou; não extrai preços nem adiciona itens
+  extras à despensa. A chave Gemini (BYOK) fica só no aparelho e é enviada
+  no header `x-goog-api-key`, nunca na URL.
+- **Idioma:** botão EN/PT no cabeçalho, troca imediata e persistida; na
+  primeira abertura segue o idioma do navegador.
+- Sem licença definida por enquanto (decisão pendente do dono do projeto).

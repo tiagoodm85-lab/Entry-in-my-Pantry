@@ -1,0 +1,364 @@
+/**
+ * Logical tests for Entry in my Pantry (Node, zero dependencies).
+ * Run: node tests/run-tests.js
+ * Loads the real browser modules in a vm with a minimal fake IndexedDB /
+ * localStorage / FileReader, so backup, i18n and scanner logic under test
+ * is the shipped code, not a copy.
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const ROOT = path.join(__dirname, "..");
+const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log("  ok -", name);
+  } catch (err) {
+    failed++;
+    console.error("  FAIL -", name, "\n   ", err && err.message);
+  }
+}
+
+// ---------------------------------------------------------------- fakes
+function makeLocalStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    _map: map
+  };
+}
+
+function makeFakeIndexedDB() {
+  const stores = new Map(); // storeName -> Map(id -> item)
+  function storeApi(tx, storeName) {
+    if (!stores.has(storeName)) stores.set(storeName, new Map());
+    const data = stores.get(storeName);
+    const request = (work) => {
+      const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+      tx._enqueue(() => {
+        try {
+          req.result = work();
+          if (req.onsuccess) req.onsuccess({ target: req });
+        } catch (err) {
+          req.error = err;
+          if (req.onerror) req.onerror({ target: req });
+          if (tx.onerror) tx.onerror({ target: tx });
+        }
+      });
+      return req;
+    };
+    return {
+      createIndex: () => {},
+      get: (id) => request(() => {
+        const v = data.get(id);
+        return v ? JSON.parse(JSON.stringify(v)) : undefined;
+      }),
+      getAll: () => request(() => Array.from(data.values()).map((v) => JSON.parse(JSON.stringify(v)))),
+      put: (item) => request(() => { data.set(item.id, JSON.parse(JSON.stringify(item))); return item.id; }),
+      clear: () => request(() => { data.clear(); return undefined; })
+    };
+  }
+  const db = {
+    objectStoreNames: { contains: (n) => stores.has(n) },
+    createObjectStore: (n) => { stores.set(n, new Map()); return storeApi({ _enqueue: (fn) => fn() }, n); },
+    transaction: (storeName) => {
+      const tx = {
+        error: null, oncomplete: null, onerror: null, onabort: null,
+        _pending: 0, _done: false,
+        _enqueue(fn) {
+          tx._pending++;
+          queueMicrotask(() => {
+            fn();
+            tx._pending--;
+            queueMicrotask(() => {
+              if (tx._pending === 0 && !tx._done) {
+                tx._done = true;
+                if (tx.oncomplete) tx.oncomplete();
+              }
+            });
+          });
+        },
+        objectStore: (n) => storeApi(tx, n)
+      };
+      return tx;
+    }
+  };
+  return {
+    open: () => {
+      const req = { result: db, error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+      queueMicrotask(() => {
+        if (!stores.has("pantry_items") && req.onupgradeneeded) {
+          req.onupgradeneeded({ target: req });
+        }
+        if (req.onsuccess) req.onsuccess({ target: req });
+      });
+      return req;
+    },
+    _stores: stores
+  };
+}
+
+class FakeFileReader {
+  readAsText(file) {
+    this.result = file._text;
+    queueMicrotask(() => { if (this.onload) this.onload(); });
+  }
+}
+
+function makeContext({ lang = "pt-BR", storage = makeLocalStorage() } = {}) {
+  const listeners = {};
+  const ctx = {
+    console,
+    setTimeout, clearTimeout, queueMicrotask,
+    localStorage: storage,
+    indexedDB: makeFakeIndexedDB(),
+    FileReader: FakeFileReader,
+    CustomEvent: class { constructor(type, opts) { this.type = type; this.detail = opts && opts.detail; } },
+    navigator: { language: lang },
+    document: {
+      title: "",
+      documentElement: { lang: "" },
+      getElementById: () => null,
+      querySelectorAll: () => []
+    },
+    fetch: async () => { throw new Error("network disabled in tests"); }
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  ctx.addEventListener = (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); };
+  ctx.dispatchEvent = (ev) => { (listeners[ev.type] || []).forEach((fn) => fn(ev)); return true; };
+  vm.createContext(ctx);
+  return ctx;
+}
+
+function load(ctx, file) {
+  vm.runInContext(read(file), ctx, { filename: file });
+}
+
+const item = (over = {}) => ({
+  id: "item_1", name: "leite", current_qty: 2, min_qty: 1,
+  list_status: "awaiting_storage", last_unit_price: 1.5, price_unit_ref: "un",
+  updated_at: 1000, version: 3, is_deleted: false, ...over
+});
+
+(async () => {
+  console.log("backup / restore");
+  const ctx = makeContext();
+  load(ctx, "db-indexeddb.js");
+  load(ctx, "backup-restore.js");
+
+  await test("seed data via replace", async () => {
+    const r = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: [item()], markets: ["No Frills"] }, "replace");
+    assert.strictEqual(r.restoredCount, 1);
+    const all = await ctx.getAllItems();
+    assert.strictEqual(all.length, 1);
+    assert.strictEqual(all[0].name, "leite");
+  });
+
+  await test("malformed backup (replace) does not erase data", async () => {
+    const badPayloads = [
+      { items: "not-an-array" },
+      { items: [{ name: "sem id" }] },
+      { items: [item({ id: "x" }), item({ id: "x" })] }, // duplicate ids
+      { items: [item({ list_status: "bogus" })] },
+      { items: [item({ current_qty: "dois" })] },
+      { items: [item({ current_qty: -1 })] },
+      { app: "outro_app", items: [item()] },
+      JSON.parse('{"items":[{"id":"a","name":"b","__proto__":{"polluted":true}}]}'),
+      null, [], "texto", {}
+    ];
+    for (const bad of badPayloads) {
+      await assert.rejects(
+        () => ctx.restorePortableBackupPayload(bad, "replace"),
+        /Backup inválido:.*Invalid backup:/,
+        "expected bilingual validation error for " + JSON.stringify(bad));
+      const all = await ctx.getAllItems();
+      assert.strictEqual(all.length, 1, "data must stay intact");
+      assert.strictEqual(all[0].name, "leite");
+    }
+    assert.strictEqual({}.polluted, undefined, "no prototype pollution");
+  });
+
+  await test("valid replace substitutes everything (items + markets)", async () => {
+    const r = await ctx.restorePortableBackupPayload(
+      { items: [item({ id: "item_2", name: "arroz", updated_at: 500 })], markets: ["Costco"] },
+      "replace");
+    assert.strictEqual(r.restoredCount, 1);
+    const all = await ctx.getAllItems();
+    assert.strictEqual(JSON.stringify(all.map((i) => i.name)), JSON.stringify(["arroz"]));
+    assert.deepStrictEqual(JSON.parse(ctx.localStorage.getItem("tio_do_estoque_markets")), ["Costco"]);
+  });
+
+  await test("merge never regresses newer data; newer backup wins", async () => {
+    // stored: arroz updated_at=500 v3. Older backup must be skipped.
+    let r = await ctx.restorePortableBackupPayload(
+      { items: [item({ id: "item_2", name: "arroz velho", updated_at: 100, version: 99 })] }, "merge");
+    assert.strictEqual(r.restoredCount, 0);
+    assert.strictEqual(r.skippedCount, 1);
+    assert.strictEqual((await ctx.getAllItems())[0].name, "arroz");
+    // Same updated_at, higher version wins; equal version is a no-op (idempotent).
+    r = await ctx.restorePortableBackupPayload(
+      { items: [item({ id: "item_2", name: "arroz novo", updated_at: 500, version: 4 })] }, "merge");
+    assert.strictEqual(r.restoredCount, 1);
+    r = await ctx.restorePortableBackupPayload(
+      { items: [item({ id: "item_2", name: "arroz novo", updated_at: 500, version: 4 })] }, "merge");
+    assert.strictEqual(r.restoredCount, 0);
+    assert.strictEqual((await ctx.getAllItems())[0].name, "arroz novo");
+  });
+
+  await test("markets round-trip through export/import", async () => {
+    ctx.localStorage.setItem("tio_do_estoque_markets", JSON.stringify(["No Frills", "Costco"]));
+    const payload = await ctx.buildPortableBackupPayload();
+    assert.strictEqual(JSON.stringify(payload.markets), JSON.stringify(["No Frills", "Costco"]));
+    assert.ok(payload.items.length >= 1);
+    const ctx2 = makeContext();
+    load(ctx2, "db-indexeddb.js");
+    load(ctx2, "backup-restore.js");
+    await ctx2.restorePortableBackupPayload(payload, "replace");
+    assert.deepStrictEqual(
+      JSON.parse(ctx2.localStorage.getItem("tio_do_estoque_markets")),
+      ["No Frills", "Costco"]);
+    assert.strictEqual((await ctx2.getAllItems()).length, payload.items.length);
+  });
+
+  await test("legacy collections backup imports and does not overwrite newer", async () => {
+    const legacy = {
+      collections: {
+        estoque: [{ id: "item_2", nome: "arroz legado", quantidadeAtual: 9, quantidadeMinima: 2 }],
+        lista_atual: [{ id: "legacy_cafe", nome: "café", quantidadeAtual: 0 }]
+      }
+    };
+    const r = await ctx.restorePortableBackupPayload(legacy, "merge");
+    assert.strictEqual(r.restoredCount, 1, "only the new legacy item applies");
+    const all = await ctx.getAllItems();
+    const arroz = all.find((i) => i.id === "item_2");
+    assert.strictEqual(arroz.name, "arroz novo", "newer local data preserved");
+    const cafe = all.find((i) => i.id === "legacy_cafe");
+    assert.strictEqual(cafe.list_status, "pending");
+  });
+
+  await test("old backup without markets field still imports (merge keeps markets)", async () => {
+    const before = ctx.localStorage.getItem("tio_do_estoque_markets");
+    await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", version: "1.2.0", items: [item({ id: "item_9", name: "feijão", updated_at: 2000 })] },
+      "merge");
+    assert.strictEqual(ctx.localStorage.getItem("tio_do_estoque_markets"), before);
+  });
+
+  await test("parseAndValidateBackupFile rejects bad JSON and oversized file", async () => {
+    await assert.rejects(
+      () => ctx.parseAndValidateBackupFile({ size: 10, _text: "{oops" }),
+      /Backup inválido/);
+    await assert.rejects(
+      () => ctx.parseAndValidateBackupFile({ size: 11 * 1024 * 1024, _text: "{}" }),
+      /grande demais/);
+    const ok = await ctx.parseAndValidateBackupFile({
+      size: 100,
+      _text: JSON.stringify({ items: [item({ id: "z", name: "sal" })], markets: ["Metro"] })
+    });
+    assert.strictEqual(ok.items[0].name, "sal");
+    assert.strictEqual(JSON.stringify(ok.markets), JSON.stringify(["Metro"]));
+  });
+
+  await test("is_promo does not imply soNaPromo on import", async () => {
+    const v = ctx.validateBackupPayload({ items: [item({ is_promo: true, soNaPromo: false })] });
+    assert.strictEqual(v.items[0].is_promo, true);
+    assert.strictEqual(v.items[0].soNaPromo, false);
+  });
+
+  console.log("scanner URLs");
+  const sctx = makeContext();
+  load(sctx, "scanner-camera.js");
+  await test("Gemini endpoint is well-formed, no markdown, no key in URL", async () => {
+    const url = sctx.ScannerCamera.buildGeminiEndpoint();
+    assert.ok(url.startsWith("https://generativelanguage.googleapis.com/v1beta/models/"));
+    assert.ok(url.endsWith(":generateContent"));
+    assert.ok(!url.includes("[") && !url.includes("](") && !url.includes("key="));
+    assert.strictEqual(new URL(url).protocol, "https:");
+  });
+  await test("Open Food Facts URL is well-formed, no markdown", async () => {
+    const url = sctx.ScannerCamera.buildOpenFoodFactsUrl("7891000100103");
+    assert.ok(url.startsWith("https://world.openfoodfacts.org/api/v2/product/7891000100103.json?"));
+    assert.ok(!url.includes("["));
+    assert.strictEqual(new URL(url).hostname, "world.openfoodfacts.org");
+  });
+  await test("scanner source sends key via header with timeout, retired model gone", async () => {
+    const src = read("scanner-camera.js");
+    assert.ok(src.includes('"x-goog-api-key"'));
+    assert.ok(!src.includes("?key="));
+    assert.ok(!src.includes("](http"), "no markdown URLs");
+    assert.ok(!src.includes('"gemini-2.0-flash"'), "retired model not used");
+    assert.ok(src.includes("AbortController"), "fetch timeout present");
+  });
+
+  console.log("i18n");
+  await test("PT/EN dictionaries have identical key sets", async () => {
+    const ictx = makeContext();
+    load(ictx, "i18n.js");
+    const pt = Object.keys(ictx.I18N.TRANSLATIONS["pt-BR"]).sort();
+    const en = Object.keys(ictx.I18N.TRANSLATIONS.en).sort();
+    assert.deepStrictEqual(pt, en);
+    assert.ok(pt.length > 100, "dictionary grew with the string sweep: " + pt.length);
+  });
+  await test("language detects from navigator, toggles and persists", async () => {
+    const storage = makeLocalStorage();
+    let ictx = makeContext({ lang: "en-CA", storage });
+    load(ictx, "i18n.js");
+    assert.strictEqual(ictx.I18N.getLang(), "en");
+    assert.strictEqual(ictx.I18N.t("buy_btn"), "Got it!");
+    ictx.I18N.toggleLang();
+    assert.strictEqual(ictx.I18N.getLang(), "pt-BR");
+    assert.strictEqual(storage.getItem("tio_do_estoque_lang"), "pt-BR");
+    // New session, browser in English, saved choice (PT) must win.
+    ictx = makeContext({ lang: "en-US", storage });
+    load(ictx, "i18n.js");
+    assert.strictEqual(ictx.I18N.getLang(), "pt-BR");
+    assert.strictEqual(ictx.I18N.t("buy_btn"), "Comprei!");
+    // PT browser without saved choice -> PT.
+    const ictx2 = makeContext({ lang: "pt-BR" });
+    load(ictx2, "i18n.js");
+    assert.strictEqual(ictx2.I18N.getLang(), "pt-BR");
+  });
+
+  console.log("double-tap guard (extracted from script.js)");
+  await test("runOnce executes concurrent calls only once", async () => {
+    const src = read("script.js");
+    const match = src.match(/const inFlightActions[\s\S]*?\n\};/);
+    assert.ok(match, "runOnce block found in script.js");
+    const gctx = makeContext();
+    vm.runInContext(match[0] + "\nglobalThis.__runOnce = runOnce;", gctx);
+    let stock = 0;
+    const checkout = () => gctx.__runOnce("checkout", async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      stock += 1;
+    });
+    const results = await Promise.all([checkout(), checkout(), checkout()]);
+    assert.strictEqual(stock, 1, "double-tap must not duplicate stock");
+    assert.deepStrictEqual(results.filter(Boolean).length, 1);
+    await checkout(); // after finishing, a new checkout is allowed again
+    assert.strictEqual(stock, 2);
+  });
+
+  console.log("static checks");
+  await test("sw cache bumped to v6; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v6"));
+    assert.ok(!read("index.html").includes("user-scalable=no"));
+    for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js"]) {
+      assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
+    }
+  });
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

@@ -215,27 +215,90 @@ async function exportAllData() {
 }
 
 /**
+ * Compares freshness of an incoming backup item against the stored one.
+ * Why: merge must never overwrite newer local data with an older backup.
+ * Primary key is `updated_at`; ties are broken by `version`; a full tie
+ * keeps the stored record (idempotent re-import of the same backup).
+ * @param {Object} incoming - Item coming from the backup file.
+ * @param {Object|undefined} existing - Item currently stored, if any.
+ * @returns {boolean} True when the incoming item should be applied.
+ */
+function isIncomingItemNewer(incoming, existing) {
+    if (!existing) return true;
+    const inUpdated = Number(incoming && incoming.updated_at) || 0;
+    const exUpdated = Number(existing.updated_at) || 0;
+    if (inUpdated !== exUpdated) return inUpdated > exUpdated;
+    const inVersion = Number(incoming && incoming.version) || 0;
+    const exVersion = Number(existing.version) || 0;
+    return inVersion > exVersion;
+}
+
+/**
+ * Applies already-validated backup items in ONE IndexedDB transaction.
+ * Why: 'replace' clears and rewrites inside the same transaction, so a
+ * failure aborts the whole operation and the previous data stays intact
+ * (atomicity/rollback provided by IndexedDB). Callers MUST validate the
+ * full payload before calling this (see backup-restore.js).
+ * In 'merge' mode only items newer than the stored ones are written.
+ * @param {Array<Object>} items - Validated backup items.
+ * @param {'merge' | 'replace'} [mode='merge'] - Restoration mode.
+ * @returns {Promise<{appliedCount: number, skippedCount: number}>}
+ */
+async function applyBackupItems(items, mode = 'merge') {
+    if (!Array.isArray(items)) {
+        throw new Error("Invalid backup payload format.");
+    }
+    const restoreMode = mode === 'replace' ? 'replace' : 'merge';
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        let appliedCount = 0;
+        let skippedCount = 0;
+        let settled = false;
+
+        transaction.oncomplete = () => {
+            if (!settled) { settled = true; resolve({ appliedCount, skippedCount }); }
+        };
+        transaction.onerror = (e) => {
+            if (!settled) { settled = true; reject(e.target.error || transaction.error); }
+        };
+        transaction.onabort = () => {
+            if (!settled) { settled = true; reject(transaction.error || new Error("Backup restore transaction aborted.")); }
+        };
+
+        const getAllReq = store.getAll();
+        getAllReq.onerror = (e) => reject(e.target.error);
+        getAllReq.onsuccess = () => {
+            const existingById = new Map((getAllReq.result || []).map((it) => [it.id, it]));
+            if (restoreMode === 'replace') {
+                // Same transaction as the puts below: abort = nothing changes.
+                store.clear();
+                items.forEach((item) => { store.put(item); appliedCount++; });
+            } else {
+                items.forEach((item) => {
+                    if (isIncomingItemNewer(item, existingById.get(item.id))) {
+                        store.put(item);
+                        appliedCount++;
+                    } else {
+                        skippedCount++;
+                    }
+                });
+            }
+        };
+    });
+}
+
+/**
  * Imports and merges portable JSON backup data into IndexedDB.
+ * Kept for compatibility; merge never regresses newer stored items.
  * @param {Object} jsonData - Backup payload object.
- * @returns {Promise<number>} Count of imported items.
+ * @returns {Promise<number>} Count of items actually applied.
  */
 async function importAllData(jsonData) {
     if (!jsonData || !Array.isArray(jsonData.items)) {
         throw new Error("Invalid backup payload format.");
     }
-
-    const db = await openDatabase();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-
-        let count = 0;
-        transaction.oncomplete = () => resolve(count);
-        transaction.onerror = (e) => reject(e.target.error);
-
-        jsonData.items.forEach(item => {
-            store.put(item);
-            count++;
-        });
-    });
+    const result = await applyBackupItems(jsonData.items, 'merge');
+    return result.appliedCount;
 }

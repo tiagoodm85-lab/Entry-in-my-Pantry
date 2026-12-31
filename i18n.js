@@ -83,7 +83,73 @@
             backup_export_ok: "✓ Backup salvo: {filename}",
             backup_export_err: "Erro ao exportar backup: {error}",
             backup_import_ok: "✓ Importação concluída ({count} itens — modo: {mode}).",
-            backup_import_err: "Erro ao importar backup: {error}"
+            backup_import_err: "Erro ao importar backup: {error}",
+            lang_toggle_aria: "Alterar idioma para inglês",
+            close_btn: "Fechar",
+            main_nav_aria: "Navegação principal",
+            pantry_view_aria: "Despensa",
+            backup_section_aria: "Backup e restauração",
+            byok_settings_title: "Configurar chave Gemini API (BYOK)",
+            price_promo_label: "Promo:",
+            price_normal_label: "Normal:",
+            price_best_label: "Melhor:",
+            price_last_label: "Último:",
+            promo_only_badge: "🎯 Só na promo",
+            in_list_short: "Na lista",
+            dismiss_suggestion_title: "Ocultar sugestão",
+            edit_name_btn_title: "Corrigir nome no catálogo",
+            edit_name_short_title: "Corrigir nome",
+            remove_from_list_title: "Remover da lista",
+            delete_item_btn: "🗑️ Excluir",
+            delete_item_title: "Excluir item do catálogo",
+            delete_item_aria: "Excluir {name} do catálogo",
+            delete_item_confirm: "Excluir \"{name}\" do catálogo? Ele sai da lista, do carrinho e da despensa. O registro fica marcado como excluído (tombstone) para não voltar em sincronizações/backup antigos.",
+            delete_item_err: "Erro ao excluir item do catálogo.",
+            decrease_qty_aria: "Diminuir quantidade de {name}",
+            increase_qty_aria: "Aumentar quantidade de {name}",
+            decrease_units_aria: "Diminuir unidades de {name}",
+            increase_units_aria: "Aumentar unidades de {name}",
+            add_one_unit_aria: "Adicionar 1 unidade de {name} ao estoque",
+            min_adjust_title: "Ajustar quantidade mínima nos bastidores",
+            min_value_label: "Mín: {qty}",
+            initial_qty_aria: "Quantidade inicial em Unidades",
+            onboarding_list_title: "Comece em 3 passos",
+            onboarding_list_body: "1) Busque ou adicione um item acima. 2) No mercado, toque em \"Comprei!\" e registre preço e mercado. 3) Finalize a compra para guardar as unidades na Despensa.",
+            list_empty_hint: "Sua lista está vazia. Busque um item acima para adicioná-lo de novo.",
+            backup_generating: "Gerando arquivo de backup...",
+            backup_importing: "Importando backup...",
+            backup_replace_confirm: "O modo Substituir apaga os itens e mercados atuais e restaura o backup (o arquivo é validado inteiro antes de apagar qualquer coisa). Deseja continuar?",
+            backup_mode_replace_short: "substituir",
+            backup_mode_merge_short: "mesclar",
+            backup_restored_status: "✓ Backup restaurado ({count} itens aplicados, {skipped} ignorados por já estarem mais novos, modo: {mode}).",
+            backup_reminder: "💾 Faz tempo que você não exporta um backup. Exporte um JSON para não perder seus dados se trocar de aparelho.",
+            backup_invalid_file: "Arquivo de backup inválido.",
+            err_pantry_name_required: "Informe o nome do item para cadastrar na despensa.",
+            err_pantry_save: "Erro ao salvar item na despensa.",
+            err_min_save: "Erro ao salvar quantidade mínima.",
+            err_stock_update: "Erro ao atualizar quantidade na despensa.",
+            err_send_to_list: "Erro ao enviar item para a lista de compras.",
+            err_add_to_list: "Erro ao adicionar item na lista.",
+            err_store_pantry: "Erro ao guardar itens na despensa.",
+            err_rename_save: "Erro ao salvar a alteração do nome.",
+            err_price_invalid: "Informe um valor válido.",
+            err_measure_invalid: "Informe o tamanho / peso da embalagem.",
+            err_market_name_required: "Digite o nome do novo mercado.",
+            err_purchase_save: "Erro ao salvar compra.",
+            scanner_module_missing: "Módulo de scanner não carregado.",
+            scanner_module_not_found: "Módulo de scanner não encontrado.",
+            scanner_key_saved: "✓ Chave API Gemini salva neste aparelho.",
+            scanner_key_removed: "Chave API removida deste aparelho.",
+            scanner_key_configure_first: "Configure sua chave API Gemini no painel acima antes de escanear.",
+            scanner_reading: "Lendo recibo com Gemini Vision...",
+            scanner_read_ok: "✓ Recibo lido ({count} itens encontrados). Veja a conferência abaixo.",
+            scanner_read_err: "Erro ao ler recibo: {error}",
+            scanner_read_failed: "falha na leitura.",
+            receipt_check_title: "Conferência visual da nota (informativo):",
+            receipt_group_matched: "✅ Na nota e na lista (Bateu)",
+            receipt_group_extra: "➕ Na nota e fora da lista (Extra)",
+            receipt_group_missing: "⚠️ Na lista e fora da nota (Faltou)",
+            receipt_group_empty: "Nenhum item"
         },
         en: {
             app_title: "Entry in my Pantry",
@@ -153,7 +219,73 @@
             backup_export_ok: "✓ Backup saved: {filename}",
             backup_export_err: "Failed to export backup: {error}",
             backup_import_ok: "✓ Import complete ({count} items — mode: {mode}).",
-            backup_import_err: "Failed to import backup: {error}"
+            backup_import_err: "Failed to import backup: {error}",
+            lang_toggle_aria: "Switch language to Portuguese",
+            close_btn: "Close",
+            main_nav_aria: "Main navigation",
+            pantry_view_aria: "Pantry",
+            backup_section_aria: "Backup and restore",
+            byok_settings_title: "Configure Gemini API key (BYOK)",
+            price_promo_label: "Sale:",
+            price_normal_label: "Regular:",
+            price_best_label: "Best:",
+            price_last_label: "Last:",
+            promo_only_badge: "🎯 Sale only",
+            in_list_short: "On list",
+            dismiss_suggestion_title: "Hide suggestion",
+            edit_name_btn_title: "Fix name in catalog",
+            edit_name_short_title: "Fix name",
+            remove_from_list_title: "Remove from list",
+            delete_item_btn: "🗑️ Delete",
+            delete_item_title: "Delete item from catalog",
+            delete_item_aria: "Delete {name} from catalog",
+            delete_item_confirm: "Delete \"{name}\" from the catalog? It will leave your list, cart and pantry. The record stays marked as deleted (tombstone) so it does not come back from old syncs/backups.",
+            delete_item_err: "Failed to delete item from catalog.",
+            decrease_qty_aria: "Decrease quantity of {name}",
+            increase_qty_aria: "Increase quantity of {name}",
+            decrease_units_aria: "Decrease units of {name}",
+            increase_units_aria: "Increase units of {name}",
+            add_one_unit_aria: "Add 1 unit of {name} to stock",
+            min_adjust_title: "Adjust minimum quantity backstage",
+            min_value_label: "Min: {qty}",
+            initial_qty_aria: "Initial quantity in Units",
+            onboarding_list_title: "Get started in 3 steps",
+            onboarding_list_body: "1) Search or add an item above. 2) At the store, tap \"Got it!\" and record price and store. 3) Finish shopping to store the units in your Pantry.",
+            list_empty_hint: "Your list is empty. Search for an item above to add it again.",
+            backup_generating: "Generating backup file...",
+            backup_importing: "Importing backup...",
+            backup_replace_confirm: "Replace mode deletes your current items and stores and restores the backup (the file is fully validated before anything is deleted). Continue?",
+            backup_mode_replace_short: "replace",
+            backup_mode_merge_short: "merge",
+            backup_restored_status: "✓ Backup restored ({count} items applied, {skipped} skipped because current data is newer, mode: {mode}).",
+            backup_reminder: "💾 It has been a while since your last backup export. Export a JSON backup so you do not lose your data if you switch devices.",
+            backup_invalid_file: "Invalid backup file.",
+            err_pantry_name_required: "Enter the item name to add it to the pantry.",
+            err_pantry_save: "Failed to save item to the pantry.",
+            err_min_save: "Failed to save minimum quantity.",
+            err_stock_update: "Failed to update pantry quantity.",
+            err_send_to_list: "Failed to send item to the shopping list.",
+            err_add_to_list: "Failed to add item to the list.",
+            err_store_pantry: "Failed to store items in the pantry.",
+            err_rename_save: "Failed to save the name change.",
+            err_price_invalid: "Enter a valid price.",
+            err_measure_invalid: "Enter the package size / weight.",
+            err_market_name_required: "Enter the new store name.",
+            err_purchase_save: "Failed to save purchase.",
+            scanner_module_missing: "Scanner module not loaded.",
+            scanner_module_not_found: "Scanner module not found.",
+            scanner_key_saved: "✓ Gemini API key saved on this device.",
+            scanner_key_removed: "API key removed from this device.",
+            scanner_key_configure_first: "Configure your Gemini API key in the panel above before scanning.",
+            scanner_reading: "Reading receipt with Gemini Vision...",
+            scanner_read_ok: "✓ Receipt read ({count} items found). See the check below.",
+            scanner_read_err: "Failed to read receipt: {error}",
+            scanner_read_failed: "reading failed.",
+            receipt_check_title: "Visual receipt check (informational):",
+            receipt_group_matched: "✅ On receipt and list (Matched)",
+            receipt_group_extra: "➕ On receipt, not on list (Extra)",
+            receipt_group_missing: "⚠️ On list, not on receipt (Missing)",
+            receipt_group_empty: "No items"
         }
     };
 
@@ -232,7 +364,13 @@
     function applyTranslations() {
         const doc = global.document;
         if (!doc) return;
+        if (doc.documentElement) doc.documentElement.lang = getLang();
         doc.title = t("app_title");
+        const langBtn = doc.getElementById("langToggleBtn");
+        if (langBtn) {
+            langBtn.textContent = t("lang_toggle_label");
+            langBtn.setAttribute("aria-label", t("lang_toggle_aria"));
+        }
         doc.querySelectorAll("[data-i18n]").forEach((el) => {
             el.textContent = t(el.getAttribute("data-i18n"));
         });
@@ -245,12 +383,16 @@
         doc.querySelectorAll("[data-i18n-title]").forEach((el) => {
             el.setAttribute("title", t(el.getAttribute("data-i18n-title")));
         });
+        doc.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+            el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria-label")));
+        });
     }
 
     // =========================================================================
     // PUBLIC API EXPORT
     // =========================================================================
     global.I18N = {
+        TRANSLATIONS,
         STORAGE_KEY_LANG,
         getLang,
         setLang,

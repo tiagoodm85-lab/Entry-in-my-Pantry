@@ -923,3 +923,56 @@ body {
     font-weight: 700;
     cursor: pointer;
 }
+/* ================================================================= */
+/* ACCESSIBILITY & NEW CONTROLS (contained fixes, no redesign)       */
+/* ================================================================= */
+:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 2px;
+}
+
+/* Contrast: white on #16a34a was 3.3:1; #15803d is 5.0:1 (WCAG AA). */
+.buy-button {
+    background: #15803d;
+}
+.cart-item-detail {
+    color: #15803d;
+}
+
+/* Touch targets >= 44px where they were smaller. */
+.close-modal {
+    width: 44px;
+    height: 44px;
+}
+.clear-btn {
+    width: 40px;
+    height: 40px;
+}
+
+.suggestion-delete-btn {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    padding: 8px 10px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.pantry-delete-btn {
+    color: #b91c1c;
+    border-color: #fecaca;
+    background: #fef2f2;
+}
+
+.pantry-right-actions {
+    flex-wrap: wrap;
+}
+
+.list-empty-state strong {
+    display: block;
+    margin-bottom: 6px;
+    color: #0f172a;
+    font-size: 1rem;
+}

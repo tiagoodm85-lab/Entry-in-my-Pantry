@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "appName": "Entry in my Pantry",
   "faqs": [
     {
@@ -8,12 +8,28 @@
       "pt": {
         "question": "Meus dados ficam salvos se eu fechar o app ou ficar sem internet?",
         "answer": "Sim. Este MVP (Minimum Viable Product — versão mínima viável) é 100% offline-first: tudo fica salvo localmente no IndexedDB (banco de dados interno do navegador) no seu próprio aparelho, sem depender de nuvem ou sinal de internet.",
-        "keywords": ["offline", "internet", "salvar", "dados", "local", "indexeddb", "aparelho"]
+        "keywords": [
+          "offline",
+          "internet",
+          "salvar",
+          "dados",
+          "local",
+          "indexeddb",
+          "aparelho"
+        ]
       },
       "en": {
         "question": "Is my data saved if I close the app or go offline?",
         "answer": "Yes. This MVP (Minimum Viable Product) is 100% offline-first: everything is stored locally in IndexedDB (your browser's built-in database) directly on your device, with no cloud or internet connection required.",
-        "keywords": ["offline", "internet", "save", "data", "local", "indexeddb", "device"]
+        "keywords": [
+          "offline",
+          "internet",
+          "save",
+          "data",
+          "local",
+          "indexeddb",
+          "device"
+        ]
       }
     },
     {
@@ -22,12 +38,30 @@
       "pt": {
         "question": "Como funciona o scanner de recibo (BYOK)?",
         "answer": "BYOK (Bring Your Own Key — trazer sua própria chave de API) significa que você pode usar sua própria chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra. A chave fica salva apenas no seu aparelho e é usada para ler a foto do recibo e pré-preencher as quantidades.",
-        "keywords": ["scanner", "recibo", "foto", "camera", "byok", "chave", "api", "gemini"]
+        "keywords": [
+          "scanner",
+          "recibo",
+          "foto",
+          "camera",
+          "byok",
+          "chave",
+          "api",
+          "gemini"
+        ]
       },
       "en": {
         "question": "How does the receipt scanner (BYOK) work?",
         "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos and pre-fill item quantities.",
-        "keywords": ["scanner", "receipt", "photo", "camera", "byok", "key", "api", "gemini"]
+        "keywords": [
+          "scanner",
+          "receipt",
+          "photo",
+          "camera",
+          "byok",
+          "key",
+          "api",
+          "gemini"
+        ]
       }
     },
     {
@@ -35,13 +69,28 @@
       "category": "uso",
       "pt": {
         "question": "Como mudo o idioma entre Português e Inglês?",
-        "answer": "Toque no botão EN / PT no canto superior direito do cabeçalho. A troca é imediata, sem recarregar a página, e a sua preferência fica salva no aparelho.",
-        "keywords": ["idioma", "lingua", "portugues", "ingles", "traducao", "en", "pt"]
+        "answer": "Toque no botão EN / PT no canto superior direito do cabeçalho. A troca é imediata, sem recarregar a página, e a sua preferência fica salva no aparelho. Na primeira abertura, o app usa o idioma do navegador (português ou inglês).",
+        "keywords": [
+          "idioma",
+          "lingua",
+          "portugues",
+          "ingles",
+          "traducao",
+          "en",
+          "pt"
+        ]
       },
       "en": {
         "question": "How do I switch between English and Portuguese?",
-        "answer": "Tap the PT / EN button in the top-right corner of the header. The switch happens instantly without reloading, and your preference is saved on your device.",
-        "keywords": ["language", "english", "portuguese", "translate", "pt", "en"]
+        "answer": "Tap the PT / EN button in the top-right corner of the header. The switch happens instantly without reloading, and your preference is saved on your device. On first launch, the app follows your browser language (Portuguese or English).",
+        "keywords": [
+          "language",
+          "english",
+          "portuguese",
+          "translate",
+          "pt",
+          "en"
+        ]
       }
     },
     {
@@ -50,12 +99,27 @@
       "pt": {
         "question": "Para onde foram os itens da despensa que chegaram a zero?",
         "answer": "Para manter a tela principal limpa, itens com estoque 0 são movidos automaticamente para a gaveta recolhível 'Zerados' no final da aba Despensa. De lá, você pode devolvê-los à lista de compras com 1 toque.",
-        "keywords": ["zerado", "zero", "sumiu", "despensa", "estoque", "acabou", "gaveta"]
+        "keywords": [
+          "zerado",
+          "zero",
+          "sumiu",
+          "despensa",
+          "estoque",
+          "acabou",
+          "gaveta"
+        ]
       },
       "en": {
         "question": "Where did pantry items with zero stock go?",
         "answer": "To keep your active pantry clean, items at 0 units automatically move into the collapsible 'Out of Stock' drawer at the bottom of the Pantry tab. From there, you can send them back to your shopping list in 1 tap.",
-        "keywords": ["zero", "out of stock", "missing", "pantry", "empty", "drawer"]
+        "keywords": [
+          "zero",
+          "out of stock",
+          "missing",
+          "pantry",
+          "empty",
+          "drawer"
+        ]
       }
     },
     {
@@ -64,12 +128,26 @@
       "pt": {
         "question": "Como configuro o alerta de estoque mínimo?",
         "answer": "Na aba Despensa, toque no botão 'Mín: X' no cartão do produto. Defina a quantidade mínima desejada e toque em Salvar. Sempre que o estoque cair para esse valor ou menos, o item exibirá o selo de reposição.",
-        "keywords": ["minimo", "alerta", "reposicao", "acabando", "limite", "despensa"]
+        "keywords": [
+          "minimo",
+          "alerta",
+          "reposicao",
+          "acabando",
+          "limite",
+          "despensa"
+        ]
       },
       "en": {
         "question": "How do I set a low-stock alert?",
         "answer": "In the Pantry tab, tap the 'Min: X' button on any product card. Enter your desired minimum quantity and tap Save. Whenever stock reaches or drops below that number, the item will show a restock badge.",
-        "keywords": ["minimum", "alert", "low stock", "restock", "threshold", "pantry"]
+        "keywords": [
+          "minimum",
+          "alert",
+          "low stock",
+          "restock",
+          "threshold",
+          "pantry"
+        ]
       }
     },
     {
@@ -78,12 +156,26 @@
       "pt": {
         "question": "O que significa 'Comprar só na promo'?",
         "answer": "Ao marcar essa opção ao adicionar um item ou registrar uma compra, o cartão ganha destaque visual na lista de compras para lembrar você de só levá-lo quando houver promoção ou preço melhor que o histórico.",
-        "keywords": ["promo", "promocao", "desconto", "destaque", "preco", "lista"]
+        "keywords": [
+          "promo",
+          "promocao",
+          "desconto",
+          "destaque",
+          "preco",
+          "lista"
+        ]
       },
       "en": {
         "question": "What does 'Buy on sale only' mean?",
         "answer": "When you enable this flag while adding an item or recording a purchase, the card is highlighted in your shopping list to remind you to buy it only when it is on sale or beats your past price.",
-        "keywords": ["sale", "promo", "discount", "highlight", "price", "list"]
+        "keywords": [
+          "sale",
+          "promo",
+          "discount",
+          "highlight",
+          "price",
+          "list"
+        ]
       }
     },
     {
@@ -92,12 +184,89 @@
       "pt": {
         "question": "Como corrijo um nome errado ou junto itens duplicados?",
         "answer": "Toque no ícone ✏️ ao lado do item na lista ou nas sugestões de busca. Se você digitar o nome de um produto que já existe, o app avisa que vai mesclar automaticamente o histórico de preços e o estoque.",
-        "keywords": ["editar", "renomear", "duplicado", "mesclar", "juntar", "corrigir", "nome"]
+        "keywords": [
+          "editar",
+          "renomear",
+          "duplicado",
+          "mesclar",
+          "juntar",
+          "corrigir",
+          "nome"
+        ]
       },
       "en": {
         "question": "How do I fix a typo or merge duplicate items?",
         "answer": "Tap the ✏️ icon next to any item in the list or search suggestions. If you type a name that already exists, the app alerts you that it will automatically merge both price histories and stock counts.",
-        "keywords": ["edit", "rename", "duplicate", "merge", "combine", "typo", "name"]
+        "keywords": [
+          "edit",
+          "rename",
+          "duplicate",
+          "merge",
+          "combine",
+          "typo",
+          "name"
+        ]
+      }
+    },
+    {
+      "id": "backup-restore",
+      "category": "dados",
+      "pt": {
+        "question": "Como faço backup e restauro meus dados?",
+        "answer": "Na aba Despensa, no painel 'Backup & Restauração (JSON)', toque em 'Exportar JSON' para baixar um arquivo com seus itens e mercados cadastrados. Guarde esse arquivo num lugar seguro. Para restaurar, toque em 'Importar JSON' e escolha o arquivo: 'Mesclar' junta com os dados atuais sem sobrescrever itens mais novos; 'Substituir tudo' troca tudo pelo conteúdo do arquivo. O arquivo é validado inteiro antes de qualquer alteração, então um arquivo inválido não apaga seus dados. Exporte um backup de vez em quando e sempre antes de trocar de aparelho ou limpar os dados do navegador.",
+        "keywords": [
+          "backup",
+          "restaurar",
+          "exportar",
+          "importar",
+          "json",
+          "trocar de aparelho",
+          "perder dados",
+          "mesclar",
+          "substituir"
+        ]
+      },
+      "en": {
+        "question": "How do I back up and restore my data?",
+        "answer": "In the Pantry tab, under 'Backup & Restore (JSON)', tap 'Export JSON' to download a file with your items and saved stores. Keep that file somewhere safe. To restore, tap 'Import JSON' and pick the file: 'Merge' combines it with your current data without overwriting newer items; 'Replace everything' swaps everything for the file contents. The file is fully validated before anything changes, so an invalid file cannot erase your data. Export a backup from time to time, and always before switching devices or clearing browser data.",
+        "keywords": [
+          "backup",
+          "restore",
+          "export",
+          "import",
+          "json",
+          "switch device",
+          "lose data",
+          "merge",
+          "replace"
+        ]
+      }
+    },
+    {
+      "id": "delete-item",
+      "category": "lista",
+      "pt": {
+        "question": "Como excluo um item do catálogo?",
+        "answer": "Na aba Despensa (inclusive na gaveta 'Zerados') ou nas sugestões de busca, toque no botão de excluir (🗑️) do item e confirme. Ele sai da lista, do carrinho e da despensa. O registro fica marcado como excluído para não voltar a partir de backups antigos.",
+        "keywords": [
+          "excluir",
+          "apagar",
+          "remover",
+          "catalogo",
+          "item errado",
+          "zerados"
+        ]
+      },
+      "en": {
+        "question": "How do I delete an item from the catalog?",
+        "answer": "In the Pantry tab (including the 'Out of Stock' drawer) or in search suggestions, tap the item's delete button (🗑️) and confirm. It leaves your list, cart and pantry. The record stays marked as deleted so it does not come back from old backups.",
+        "keywords": [
+          "delete",
+          "remove",
+          "catalog",
+          "wrong item",
+          "out of stock"
+        ]
       }
     }
   ]

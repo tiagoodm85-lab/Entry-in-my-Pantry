@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Entry in my Pantry</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f766e">
@@ -15,7 +15,7 @@
     <div class="container">
         <header class="app-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <h1 id="mainScreenTitle" style="flex:1;text-align:left;">🏠 Entry in my Pantry</h1>
-            <button type="button" id="langToggleBtn" class="secondary-btn" style="flex:0 0 auto;min-width:48px;min-height:40px;padding:6px 10px;font-size:0.85rem;" aria-label="Alterar idioma">EN</button>
+            <button type="button" id="langToggleBtn" class="secondary-btn" style="flex:0 0 auto;min-width:48px;min-height:40px;padding:6px 10px;font-size:0.85rem;" aria-label="Alterar idioma" data-i18n-aria-label="lang_toggle_aria">EN</button>
         </header>
 
         <!-- View 1: Shopping List & Cart (no financial totals for fast supermarket flow) -->
@@ -30,7 +30,7 @@
                         data-i18n-placeholder="search_placeholder"
                         autocomplete="off"
                     >
-                    <button type="button" id="clearSearchBtn" class="clear-btn hidden" title="Limpar busca" data-i18n-title="clear_search_title">✕</button>
+                    <button type="button" id="clearSearchBtn" class="clear-btn hidden" title="Limpar busca" data-i18n-title="clear_search_title" aria-label="Limpar busca" data-i18n-aria-label="clear_search_title">✕</button>
                 </div>
 
                 <!-- Autocomplete Suggestions Dropdown -->
@@ -64,7 +64,7 @@
         </main>
 
         <!-- View 2: Pantry & Household Stock (flat view in MVP; zero-stock items in collapsible drawer) -->
-        <main id="despensaView" class="tab-view hidden" aria-label="Despensa">
+        <main id="despensaView" class="tab-view hidden" aria-label="Despensa" data-i18n-aria-label="pantry_view_aria">
             <section class="pantry-banner">
                 <div class="section-header">
                     <h2 data-i18n="pantry_heading">🏠 Despensa &amp; Estoque</h2>
@@ -95,7 +95,7 @@
             </section>
 
             <!-- Portable JSON Backup & Restore Panel (100% offline-first portability) -->
-            <section class="shopping-item backup-restore-panel" aria-label="Backup e Restauração">
+            <section class="shopping-item backup-restore-panel" aria-label="Backup e Restauração" data-i18n-aria-label="backup_section_aria">
                 <div class="section-header" style="margin-bottom:4px;">
                     <h2 data-i18n="backup_heading">💾 Backup &amp; Restauração (JSON)</h2>
                 </div>
@@ -114,13 +114,13 @@
                     <button type="button" id="importBackupBtn" class="primary-btn backup-action-btn" data-i18n="import_backup_btn">⬆️ Importar JSON</button>
                     <input type="file" id="importBackupFileInput" accept=".json,application/json" class="hidden">
                 </div>
-                <small id="backupStatusText" class="backup-status-text hidden"></small>
+                <small id="backupStatusText" class="backup-status-text hidden" role="status" aria-live="polite"></small>
             </section>
         </main>
     </div>
 
     <!-- Bottom Thumb-Zone Navigation Bar (16px minimum font size prevents mobile auto-zoom) -->
-    <nav class="bottom-nav" aria-label="Navegação principal">
+    <nav class="bottom-nav" aria-label="Navegação principal" data-i18n-aria-label="main_nav_aria">
         <button type="button" id="tabListaBtn" class="nav-tab active" data-target-tab="lista">
             <span class="nav-icon" aria-hidden="true">🛒</span>
             <span class="nav-label" data-i18n="tab_list">Lista</span>
@@ -133,10 +133,10 @@
 
     <!-- Purchase Registration Modal (Moves item to Cart without altering Pantry stock) -->
     <div id="buyModal" class="modal-overlay hidden">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalProductTitle">
             <div class="modal-header">
                 <h3 id="modalProductTitle">Registrar Compra</h3>
-                <button type="button" id="closeModalBtn" class="close-modal">✕</button>
+                <button type="button" id="closeModalBtn" class="close-modal" aria-label="Fechar" data-i18n-aria-label="close_btn">✕</button>
             </div>
 
             <form id="buyForm">
@@ -216,10 +216,10 @@
 
     <!-- Checkout Modal: Batch Unit Confirmation + BYOK Receipt Scanner -->
     <div id="checkoutModal" class="modal-overlay hidden">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="checkoutModalTitle">
             <div class="modal-header">
-                <h3 data-i18n="checkout_title">Finalizar Compra</h3>
-                <button type="button" id="closeCheckoutModalBtn" class="close-modal">✕</button>
+                <h3 id="checkoutModalTitle" data-i18n="checkout_title">Finalizar Compra</h3>
+                <button type="button" id="closeCheckoutModalBtn" class="close-modal" aria-label="Fechar" data-i18n-aria-label="close_btn">✕</button>
             </div>
 
             <p class="checkout-helper" data-i18n-html="checkout_helper">
@@ -230,7 +230,7 @@
             <div class="scanner-toolbar">
                 <div class="scanner-actions-row">
                     <button type="button" id="scanReceiptBtn" class="secondary-btn scanner-btn" data-i18n="scan_receipt_btn">📷 Escanear Recibo</button>
-                    <button type="button" id="toggleByokKeyBtn" class="secondary-btn scanner-gear-btn" aria-expanded="false" title="Configurar chave Gemini API (BYOK)">⚙️</button>
+                    <button type="button" id="toggleByokKeyBtn" class="secondary-btn scanner-gear-btn" aria-expanded="false" title="Configurar chave Gemini API (BYOK)" data-i18n-title="byok_settings_title" aria-label="Configurar chave Gemini API (BYOK)" data-i18n-aria-label="byok_settings_title">⚙️</button>
                     <input type="file" id="receiptFileInput" accept="image/*" capture="environment" class="hidden">
                 </div>
 
@@ -242,7 +242,7 @@
                     </div>
                 </div>
 
-                <small id="receiptScannerStatus" class="scanner-status hidden"></small>
+                <small id="receiptScannerStatus" class="scanner-status hidden" role="status" aria-live="polite"></small>
             </div>
 
             <form id="checkoutForm">
@@ -258,10 +258,10 @@
 
     <!-- Product Name Edit & Merge Modal -->
     <div id="editNameModal" class="modal-overlay hidden">
-        <div class="modal-card">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editNameModalTitle">
             <div class="modal-header">
-                <h3 data-i18n="edit_name_title">Corrigir Nome do Produto</h3>
-                <button type="button" id="closeEditModalBtn" class="close-modal">✕</button>
+                <h3 id="editNameModalTitle" data-i18n="edit_name_title">Corrigir Nome do Produto</h3>
+                <button type="button" id="closeEditModalBtn" class="close-modal" aria-label="Fechar" data-i18n-aria-label="close_btn">✕</button>
             </div>
 
             <form id="editNameForm">
