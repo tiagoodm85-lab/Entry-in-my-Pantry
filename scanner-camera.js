@@ -182,6 +182,8 @@
       '      "nome": "Clean human-readable product name in Portuguese (e.g., Leite, Queijo, Tomate)",',
       '      "nomeNormalizado": "lowercase ascii normalized name",',
       '      "quantidadeComprada": 1,',
+      '      "precoUnitario": null,',
+      '      "precoTotal": null,',
       '      "volumePorUnidade": null,',
       '      "unidadeMedida": "",',
       '      "tipoItem": "alimento",',
@@ -195,6 +197,7 @@
       "- Exclude taxes (HST/GST), subtotals, totals, payment lines, loyalty points, and discounts.",
       "- Translate cryptic receipt abbreviations (e.g., 'GRT VAL MLK 2%' -> 'Leite').",
       "- quantidadeComprada MUST be a positive whole integer (packages/units bought). Use explicit multipliers (e.g., '2 x', '3 @') when present.",
+      "- Extract precoUnitario (price per unit) and precoTotal (line total) as numbers when printed; null when absent. Never invent prices.",
       "- Extract weight/volume (kg, g, lb, L, ml) into volumePorUnidade (number) and unidadeMedida (string) ONLY as reference metadata.",
       "- localSugerido must be one of: geladeira, despensa, freezer, fruteira.",
       "- tipoItem must be one of: alimento, bebida, limpeza, higiene, outro.",
@@ -242,6 +245,12 @@
           : null;
         const volumePorUnidade = Number.isFinite(rawVol) && rawVol > 0 ? rawVol : null;
 
+        const rawUnitPrice = item && item.precoUnitario !== null && item.precoUnitario !== "" ? Number(item.precoUnitario) : null;
+        const rawTotalPrice = item && item.precoTotal !== null && item.precoTotal !== "" ? Number(item.precoTotal) : null;
+        let precoUnitario = Number.isFinite(rawUnitPrice) && rawUnitPrice > 0 ? rawUnitPrice : null;
+        const precoTotal = Number.isFinite(rawTotalPrice) && rawTotalPrice > 0 ? rawTotalPrice : null;
+        if (precoUnitario === null && precoTotal !== null) precoUnitario = precoTotal / qty;
+
         const localRaw = String(item && item.localSugerido ? item.localSugerido : "despensa").toLowerCase();
         const localSugerido = VALID_STORAGE_LOCATIONS.includes(localRaw) ? localRaw : "despensa";
 
@@ -253,6 +262,8 @@
           nome: name,
           nomeNormalizado: normalized,
           quantidadeComprada: qty,
+          precoUnitario,
+          precoTotal,
           volumePorUnidade,
           unidadeMedida: String(item && item.unidadeMedida ? item.unidadeMedida : "").trim(),
           tipoItem,
@@ -445,6 +456,8 @@
         nomeNormalizado: key,
         textoOriginalRecibo: rec.textoOriginal || "",
         quantidadeComprada: Math.max(1, Math.round(Number(rec.quantidadeComprada) || 1)),
+        precoUnitario: Number(rec.precoUnitario) > 0 ? Number(rec.precoUnitario) : null,
+        precoTotal: Number(rec.precoTotal) > 0 ? Number(rec.precoTotal) : null,
         volumePorUnidade: rec.volumePorUnidade || (stockDoc ? stockDoc.volumePorUnidade || null : null),
         unidadeMedida: rec.unidadeMedida || (stockDoc ? stockDoc.unidadeMedida || "" : ""),
         localSugerido: (stockDoc && stockDoc.local) || rec.localSugerido || "despensa",
@@ -484,6 +497,60 @@
     });
 
     return staging;
+  }
+
+
+  /**
+   * Pure import plan: reviewed receipt rows -> stock operations.
+   * Removed/invalid rows are skipped; duplicate names aggregate; existing
+   * catalog items (accent-insensitive) get stock summed, missing ones created.
+   */
+  function buildReceiptImportPlan(reviewItems, catalogItems) {
+    const catalogByNorm = new Map();
+    (Array.isArray(catalogItems) ? catalogItems : []).forEach((doc) => {
+      const key = normalizeName(doc && (doc.nomeNormalizado || doc.nome || doc.name));
+      if (key && !catalogByNorm.has(key)) catalogByNorm.set(key, doc);
+    });
+    const grouped = new Map();
+    (Array.isArray(reviewItems) ? reviewItems : []).forEach((row) => {
+      if (!row || row.removido || row.removed) return;
+      const nome = String(row.nome || row.name || "").trim().toLowerCase();
+      const key = normalizeName(nome);
+      const qty = Math.round(Number(row.quantidadeComprada ?? row.quantidade ?? row.unidades));
+      if (!key || !Number.isFinite(qty) || qty <= 0) return;
+      const price = Number(row.precoUnitario ?? row.preco);
+      const prev = grouped.get(key);
+      if (prev) {
+        prev.quantidade += qty;
+        if (Number.isFinite(price) && price > 0) prev.precoUnitario = price;
+      } else {
+        grouped.set(key, {
+          nome, nomeNormalizado: key, quantidade: qty,
+          precoUnitario: Number.isFinite(price) && price > 0 ? price : null,
+          localSugerido: row.localSugerido || "despensa"
+        });
+      }
+    });
+    return Array.from(grouped.values()).map((row) => {
+      const existing = catalogByNorm.get(row.nomeNormalizado) || null;
+      const currentQty = existing ? Math.max(0, Math.trunc(Number(existing.current_qty ?? existing.quantidadeAtual) || 0)) : 0;
+      return {
+        ...row,
+        existingId: existing ? existing.id || null : null,
+        isNew: !existing,
+        currentQty,
+        nextQty: currentQty + row.quantidade
+      };
+    });
+  }
+
+  /** Stable fingerprint to warn/block importing the same receipt twice. */
+  function receiptFingerprint(payload) {
+    const items = (payload && Array.isArray(payload.itens) ? payload.itens : [])
+      .map((i) => [normalizeName(i.nome), Math.round(Number(i.quantidadeComprada) || 1),
+        Number(i.precoUnitario) > 0 ? Number(i.precoUnitario).toFixed(2) : ""].join(":"))
+      .sort().join("|");
+    return [normalizeName(payload && payload.mercadoDetectado), String((payload && payload.dataRecibo) || ""), items].join("#");
   }
 
   // =========================================================================
@@ -579,6 +646,9 @@
     compressImageToBase64,
     processReceiptImage,
     mergeReceiptWithCart,
+    buildReceiptImportPlan,
+    receiptFingerprint,
+    sanitizeReceiptPayload,
     isBarcodeSupported,
     detectBarcodeFromImage,
     lookupBarcodeOpenFoodFacts

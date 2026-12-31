@@ -350,9 +350,68 @@ const item = (over = {}) => ({
     assert.strictEqual(stock, 2);
   });
 
+
+  console.log("receipt import plan (scanner confere e manda pra despensa)");
+  await test("import plan sums stock, matches catalog accent-insensitively, creates missing", async () => {
+    const sctx = makeContext();
+    load(sctx, "scanner-camera.js");
+    const catalog = [{ id: "a1", nome: "leite", current_qty: 2 }, { id: "b2", nome: "açúcar", current_qty: 1 }];
+    const plan = sctx.ScannerCamera.buildReceiptImportPlan([
+      { nome: "Leite", quantidadeComprada: 3, precoUnitario: 4.5 },
+      { nome: "Acucar", quantidadeComprada: 1 },
+      { nome: "Café", quantidadeComprada: 2, precoUnitario: 9.99 }
+    ], catalog);
+    assert.strictEqual(plan.length, 3);
+    const leite = plan.find((o) => o.nomeNormalizado === "leite");
+    assert.strictEqual(leite.existingId, "a1"); assert.strictEqual(leite.nextQty, 5);
+    assert.strictEqual(leite.precoUnitario, 4.5); assert.strictEqual(leite.isNew, false);
+    const acucar = plan.find((o) => o.nomeNormalizado === "acucar");
+    assert.strictEqual(acucar.existingId, "b2"); assert.strictEqual(acucar.nextQty, 2);
+    const cafe = plan.find((o) => o.nomeNormalizado === "cafe");
+    assert.strictEqual(cafe.isNew, true); assert.strictEqual(cafe.nextQty, 2);
+  });
+  await test("removed/invalid review rows never enter; duplicates aggregate", async () => {
+    const sctx = makeContext();
+    load(sctx, "scanner-camera.js");
+    const plan = sctx.ScannerCamera.buildReceiptImportPlan([
+      { nome: "leite", quantidadeComprada: 1 },
+      { nome: "leite", quantidadeComprada: 2 },
+      { nome: "queijo", quantidadeComprada: 1, removido: true },
+      { nome: "pão", quantidadeComprada: 0 },
+      { nome: "", quantidadeComprada: 1 }
+    ], []);
+    assert.strictEqual(plan.length, 1);
+    assert.strictEqual(plan[0].quantidade, 3);
+  });
+  await test("sanitize keeps prices, derives unit from total, fingerprint stable", async () => {
+    const sctx = makeContext();
+    load(sctx, "scanner-camera.js");
+    const payload = sctx.ScannerCamera.sanitizeReceiptPayload(JSON.stringify({
+      mercadoDetectado: "No Frills", dataRecibo: "2026-12-31",
+      itens: [
+        { nome: "Leite", quantidadeComprada: 2, precoTotal: 9.0 },
+        { nome: "Café", quantidadeComprada: 1, precoUnitario: 9.99, precoTotal: 9.99 },
+        { nome: "Arroz", quantidadeComprada: 1 }
+      ]
+    }));
+    assert.strictEqual(payload.itens[0].precoUnitario, 4.5);
+    assert.strictEqual(payload.itens[1].precoUnitario, 9.99);
+    assert.strictEqual(payload.itens[2].precoUnitario, null);
+    const fp1 = sctx.ScannerCamera.receiptFingerprint(payload);
+    const fp2 = sctx.ScannerCamera.receiptFingerprint(JSON.parse(JSON.stringify(payload)));
+    assert.strictEqual(fp1, fp2);
+    assert.ok(fp1.includes("no frills"));
+  });
+  await test("double import guard: runOnce receipt-import runs once concurrently", async () => {
+    const src = read("script.js");
+    assert.ok(src.includes("runOnce('receipt-import'"), "import uses runOnce guard");
+    assert.ok(src.includes("receiptReviewState.imported"), "imported flag present");
+    assert.ok(src.includes("IMPORTED_RECEIPTS_KEY"), "fingerprint memory present");
+  });
+
   console.log("static checks");
-  await test("sw cache bumped to v6; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v6"));
+  await test("sw cache bumped to v7; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v7"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
