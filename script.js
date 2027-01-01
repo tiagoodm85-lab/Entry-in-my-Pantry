@@ -3,8 +3,7 @@
  * @architecture Coordinates shopping list, cart state, price history autocomplete,
  * dismissible suggestion state, product renaming/merging, flat Pantry management in "Unidades",
  * collapsible "Zerados (X)" drawer, backstage minimum threshold configuration, alphabetical
- * sorting (A-Z) across all lists, BYOK receipt scanner integration with 3-group visual
- * reconciliation, local-first IndexedDB persistence, and JSON backup export/import.
+ * sorting (A-Z) across all lists, BYOK receipt scanner with editable review that imports into the pantry, local-first IndexedDB persistence, and JSON backup export/import.
  */
 
 // =================================================================
@@ -1174,35 +1173,173 @@ const renderShoppingAndCart = () => {
 };
 
 // =================================================================
-// RECEIPT RECONCILIATION VISUAL PANEL (3 GROUPS, READ-ONLY VIEW)
+// RECEIPT REVIEW & IMPORT (editable check -> pantry, decision 2026-12-31:
+// "Scanner confere e manda pra despensa")
 // =================================================================
-const renderReceiptReconciliationPanel = (stagingItems, containerEl) => {
-  if (!containerEl) return;
+const IMPORTED_RECEIPTS_KEY = 'tio_do_estoque_imported_receipts';
+let receiptReviewState = null; // { items, mercado, fingerprint, imported }
 
-  const safeItems = Array.isArray(stagingItems) ? stagingItems : [];
-  const matched = safeItems.filter((i) => i.statusBadge === 'merged').sort(compareItemsAlphabetically);
-  const extraOnReceipt = safeItems.filter((i) => i.statusBadge === 'new').sort(compareItemsAlphabetically);
-  const missingFromReceipt = safeItems.filter((i) => i.statusBadge === 'cart_only').sort(compareItemsAlphabetically);
+const getImportedReceiptFingerprints = () => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(IMPORTED_RECEIPTS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_e) { return []; }
+};
 
-  const buildGroupHtml = (title, borderColor, bgColor, textColor, items, badgePrefix) => {
-    const rows = items.length > 0
-      ? items.map((item) => `<li style="font-size:0.85rem;color:${textColor};margin:3px 0;">${badgePrefix} <strong>${escapeHtml(capitalize(item.nome))}</strong> (${escapeHtml(item.quantidadeComprada)})</li>`).join('')
-      : `<li style="font-size:0.82rem;color:#64748b;font-style:italic;">${escapeHtml(tr('receipt_group_empty'))}</li>`;
+const rememberImportedReceipt = (fingerprint) => {
+  if (!fingerprint) return;
+  try {
+    const list = getImportedReceiptFingerprints().filter((f) => f !== fingerprint);
+    list.push(fingerprint);
+    localStorage.setItem(IMPORTED_RECEIPTS_KEY, JSON.stringify(list.slice(-50)));
+  } catch (_e) { /* best effort */ }
+};
 
-    return `
-      <div style="border-left:4px solid ${borderColor};background:${bgColor};padding:8px 10px;border-radius:8px;margin-top:8px;">
-        <div style="font-size:0.82rem;font-weight:700;color:${textColor};margin-bottom:4px;">${title} (${items.length})</div>
-        <ul style="list-style:none;padding:0;margin:0;">${rows}</ul>
-      </div>
+/** Imports reviewed receipt rows into the pantry (sums stock, creates missing). */
+const importReceiptToPantry = async (reviewItems, marketName) => {
+  const catalog = Array.from(catalogCache.values());
+  const plan = window.ScannerCamera.buildReceiptImportPlan(reviewItems, catalog);
+  if (plan.length === 0) return 0;
+  const cleanMarket = (marketName || '').trim();
+  if (cleanMarket) saveStoredMarket(cleanMarket);
+  const now = Date.now();
+  for (const op of plan) {
+    const existing = op.existingId ? catalog.find((c) => c.id === op.existingId) : null;
+    const payload = {
+      ...(existing || {}),
+      id: op.existingId || undefined,
+      name: op.nome,
+      current_qty: op.nextQty,
+      list_status: 'awaiting_storage',
+      local: (existing && existing.local) || op.localSugerido || DEFAULT_PANTRY_LOCATION,
+      tipoContagem: (existing && existing.tipoContagem) || DEFAULT_UNIT_LABEL,
+      is_deleted: false,
+      cartUndoSnapshot: null,
+      precoCarrinho: null,
+      mercadoCarrinho: ''
+    };
+    if (op.precoUnitario) {
+      payload.ultimoPreco = op.precoUnitario;
+      payload.ultimoPrecoUnitario = op.precoUnitario;
+      payload.last_unit_price = op.precoUnitario;
+      payload.price_unit_ref = 'un';
+      payload.baseLabel = 'un';
+      payload.dataUltimaCompra = now;
+      if (cleanMarket) payload.ultimoMercado = cleanMarket;
+      const bestNormal = existing && Number(existing.melhorUnitNormal) > 0 ? Number(existing.melhorUnitNormal) : Infinity;
+      if (op.precoUnitario < bestNormal) {
+        payload.melhorPrecoNormal = op.precoUnitario;
+        payload.melhorUnitNormal = op.precoUnitario;
+        if (cleanMarket) payload.melhorMercadoNormal = cleanMarket;
+      }
+    } else if (cleanMarket && !payload.ultimoMercado) {
+      payload.ultimoMercado = cleanMarket;
+    }
+    await upsertItem(payload);
+  }
+  await reloadAppData();
+  return plan.length;
+};
+
+const renderReceiptReviewPanel = (containerEl, onDone) => {
+  if (!containerEl || !receiptReviewState) return;
+  const { items, mercado } = receiptReviewState;
+  containerEl.innerHTML = '';
+
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:0.85rem;font-weight:700;color:#334155;margin-top:6px;';
+  title.textContent = tr('receipt_review_title');
+  containerEl.appendChild(title);
+
+  const hint = document.createElement('div');
+  hint.style.cssText = 'font-size:0.8rem;color:#64748b;margin:2px 0 8px;';
+  hint.textContent = tr('receipt_review_hint');
+  containerEl.appendChild(hint);
+
+  const marketRow = document.createElement('label');
+  marketRow.style.cssText = 'display:flex;gap:8px;align-items:center;font-size:0.85rem;margin-bottom:8px;';
+  marketRow.textContent = tr('receipt_market_label');
+  const marketInput = document.createElement('input');
+  marketInput.type = 'text';
+  marketInput.className = 'receipt-market-input';
+  marketInput.value = mercado || '';
+  marketInput.style.cssText = 'flex:1;min-width:0;padding:6px 8px;';
+  marketRow.appendChild(marketInput);
+  containerEl.appendChild(marketRow);
+
+  const listEl = document.createElement('ul');
+  listEl.style.cssText = 'list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;';
+  items.forEach((item, idx) => {
+    const li = document.createElement('li');
+    li.className = 'receipt-review-row';
+    li.dataset.index = String(idx);
+    li.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    const badge = item.estoqueDocId || item.aguardandoDocId ? tr('receipt_matched_badge') : tr('receipt_new_badge');
+    li.innerHTML = `
+      <input type="text" class="receipt-name-input" value="${escapeHtml(capitalize(item.nome))}" aria-label="${escapeHtml(tr('receipt_name_label'))}" style="flex:1;min-width:0;padding:6px 8px;">
+      <input type="number" class="receipt-qty-input" min="0" step="1" inputmode="numeric" value="${escapeHtml(item.quantidadeComprada)}" aria-label="${escapeHtml(tr('receipt_qty_label'))}" style="width:56px;padding:6px;">
+      <input type="number" class="receipt-price-input" min="0" step="0.01" inputmode="decimal" value="${item.precoUnitario ? escapeHtml(Number(item.precoUnitario).toFixed(2)) : ''}" placeholder="$" aria-label="${escapeHtml(tr('receipt_price_label'))}" style="width:76px;padding:6px;">
+      <span style="font-size:0.72rem;color:#64748b;white-space:nowrap;">${escapeHtml(badge)}</span>
+      <button type="button" class="receipt-remove-btn secondary-btn" aria-label="${escapeHtml(tr('receipt_remove_item'))}" title="${escapeHtml(tr('receipt_remove_item'))}">✕</button>
     `;
-  };
+    li.querySelector('.receipt-remove-btn').addEventListener('click', () => {
+      items[idx].removido = true;
+      li.remove();
+    });
+    listEl.appendChild(li);
+  });
+  containerEl.appendChild(listEl);
 
-  containerEl.innerHTML =
-    `<div style="font-size:0.8rem;font-weight:700;color:#334155;margin-top:6px;">${escapeHtml(tr('receipt_check_title'))}</div>` +
-    buildGroupHtml(escapeHtml(tr('receipt_group_matched')), '#16a34a', '#f0fdf4', '#166534', matched, '•') +
-    buildGroupHtml(escapeHtml(tr('receipt_group_extra')), '#2563eb', '#eff6ff', '#1e40af', extraOnReceipt, '•') +
-    buildGroupHtml(escapeHtml(tr('receipt_group_missing')), '#d97706', '#fffbeb', '#92400e', missingFromReceipt, '•');
-
+  const confirmBtn = document.createElement('button');
+  confirmBtn.type = 'button';
+  confirmBtn.className = 'confirm-btn receipt-import-btn';
+  confirmBtn.style.cssText = 'margin-top:10px;width:100%;';
+  confirmBtn.textContent = tr('receipt_import_btn');
+  confirmBtn.addEventListener('click', async () => {
+    if (!receiptReviewState || receiptReviewState.imported) return;
+    // Read edited values back into the review state.
+    listEl.querySelectorAll('.receipt-review-row').forEach((row) => {
+      const item = items[Number(row.dataset.index)];
+      if (!item) return;
+      item.nome = normalizeStr(row.querySelector('.receipt-name-input').value);
+      item.quantidadeComprada = parseNonNegativeInt(row.querySelector('.receipt-qty-input').value, 0);
+      const price = parseFloat(row.querySelector('.receipt-price-input').value);
+      item.precoUnitario = Number.isFinite(price) && price > 0 ? price : null;
+    });
+    const active = items.filter((i) => !i.removido && i.nome && i.quantidadeComprada > 0);
+    if (active.length === 0) {
+      if (onDone) onDone(tr('receipt_import_empty'), true);
+      return;
+    }
+    const fingerprint = receiptReviewState.fingerprint;
+    if (fingerprint && getImportedReceiptFingerprints().includes(fingerprint)
+        && !window.confirm(tr('receipt_import_dup'))) {
+      return;
+    }
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = tr('receipt_importing');
+    // runOnce + imported flag: double-tap / double import cannot sum twice.
+    const ran = await runOnce('receipt-import', async () => {
+      try {
+        const count = await importReceiptToPantry(active, marketInput.value);
+        receiptReviewState.imported = true;
+        rememberImportedReceipt(fingerprint);
+        containerEl.innerHTML = '';
+        containerEl.classList.add('hidden');
+        if (onDone) onDone(tr('receipt_import_ok', { count }), false, true);
+      } catch (err) {
+        console.error('[Scanner] Erro ao importar recibo:', err);
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = tr('receipt_import_btn');
+        if (onDone) onDone(tr('receipt_import_err'), true);
+      }
+    });
+    if (!ran) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = tr('receipt_import_btn');
+    }
+  });
+  containerEl.appendChild(confirmBtn);
   containerEl.classList.remove('hidden');
 };
 
@@ -1325,28 +1462,24 @@ const ensureCheckoutModalDom = () => {
         const staging = window.ScannerCamera.mergeReceiptWithCart(
           receiptItems,
           expectedList,
-          currentInventoryDocs
-        );
+          Array.from(catalogCache.values())
+        ).filter((st) => st.origem === 'recibo_ocr');
 
-        renderReceiptReconciliationPanel(staging, reconciliationBox);
-
-        // Pre-fill matching quantities inside checkout inputs without altering stock yet.
-        if (list) {
-          const qtyByNorm = new Map();
-          staging.forEach((st) => {
-            if (st.statusBadge === 'merged') {
-              qtyByNorm.set(stripAccents(st.nomeNormalizado || st.nome), st.quantidadeComprada);
-            }
-          });
-          list.querySelectorAll('.checkout-qty-input').forEach((input) => {
-            const cartItem = currentCartDocs.find((c) => c.id === input.dataset.cartId);
-            if (!cartItem) return;
-            const normKey = stripAccents(cartItem.nome);
-            if (qtyByNorm.has(normKey)) {
-              input.value = String(qtyByNorm.get(normKey));
-            }
-          });
-        }
+        receiptReviewState = {
+          items: staging,
+          mercado: (result && result.mercadoDetectado) || '',
+          fingerprint: window.ScannerCamera.receiptFingerprint(result),
+          imported: false
+        };
+        renderReceiptReviewPanel(reconciliationBox, (msg, isError, done) => {
+          setScannerStatus(msg, isError);
+          if (done) {
+            receiptReviewState = null;
+            // Imported items left the cart/list: close so checkout rows
+            // cannot be submitted again and double-count stock.
+            closeFn();
+          }
+        });
 
         setScannerStatus(tr('scanner_read_ok', { count: receiptItems.length }));
       } catch (err) {
@@ -1420,6 +1553,7 @@ const openCheckoutModal = () => {
   const { modal, list, reconciliationBox } = ensureCheckoutModalDom();
   if (!modal || !list) return;
 
+  receiptReviewState = null;
   if (reconciliationBox) {
     reconciliationBox.innerHTML = '';
     reconciliationBox.classList.add('hidden');

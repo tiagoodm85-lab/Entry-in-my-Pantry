@@ -74,10 +74,22 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
   um backup velho. Backups antigos (formato `collections`) ainda importam.
 - **Excluir item** usa tombstone (`is_deleted`): some de todas as telas,
   mas o registro marcado impede que backups antigos o ressuscitem.
-- **Scanner é conferência visual:** lê o recibo, pré-preenche quantidades e
-  mostra o que bateu/faltou/sobrou; não extrai preços nem adiciona itens
-  extras à despensa. A chave Gemini (BYOK) fica só no aparelho e é enviada
-  no header `x-goog-api-key`, nunca na URL.
+- **Scanner confere e manda pra despensa:** lê o recibo (itens, quantidades
+  e preços), mostra uma conferência editável (ajustar nome/qtd./preço,
+  remover item, informar o mercado) e, ao confirmar, guarda na despensa
+  somando o estoque, casando com o catálogo e criando o que faltar, com
+  trava contra duplo toque e aviso se o mesmo recibo já foi importado.
+  A chave Gemini (BYOK) fica só no aparelho e é enviada no header
+  `x-goog-api-key`, nunca na URL.
 - **Idioma:** botão EN/PT no cabeçalho, troca imediata e persistida; na
   primeira abertura segue o idioma do navegador.
-- Sem licença definida por enquanto (decisão pendente do dono do projeto).
+
+- **Modelo comercial (decisão do dono, 2026-12-31):** a primeira versão
+  **não** será gratuita — preço bem baixo, quase simbólico, para gerar caixa
+  desde o lançamento (valor e formato da cobrança ainda a definir; nenhuma
+  cobrança implementada no código por enquanto). O scanner BYOK fica
+  **visível já na primeira versão**, sem feature flag escondendo.
+
+## Copyright
+
+© 2026 Tiago Oliveira de Moraes — todos os direitos reservados. Código fechado, sem licença de uso: nenhum direito de uso, cópia, modificação ou distribuição é concedido.

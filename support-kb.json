@@ -37,7 +37,7 @@
       "category": "scanner",
       "pt": {
         "question": "Como funciona o scanner de recibo (BYOK)?",
-        "answer": "BYOK (Bring Your Own Key — trazer sua própria chave de API) significa que você pode usar sua própria chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra. A chave fica salva apenas no seu aparelho e é usada para ler a foto do recibo e pré-preencher as quantidades.",
+        "answer": "BYOK (Bring Your Own Key — trazer sua própria chave de API) significa que você pode usar sua própria chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra. A chave fica salva apenas no seu aparelho e é usada para ler a foto do recibo; você confere os itens numa tela editável e, ao confirmar, eles vão para a despensa somando o estoque.",
         "keywords": [
           "scanner",
           "recibo",
@@ -51,7 +51,7 @@
       },
       "en": {
         "question": "How does the receipt scanner (BYOK) work?",
-        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos and pre-fill item quantities.",
+        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos; you review the items on an editable screen and, on confirm, they go into your pantry adding to stock.",
         "keywords": [
           "scanner",
           "receipt",
