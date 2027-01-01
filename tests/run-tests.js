@@ -409,11 +409,84 @@ const item = (over = {}) => ({
     assert.ok(src.includes("IMPORTED_RECEIPTS_KEY"), "fingerprint memory present");
   });
 
+
+  console.log("paywall / freemium hybrid");
+  await test("free limit: 60 catalog items, 61st blocked, unlocked unlimited", async () => {
+    const pctx = makeContext();
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    assert.strictEqual(pw.FREE_CATALOG_LIMIT, 60);
+    assert.strictEqual(pw.canAddNewCatalogItem(59, false), true);
+    assert.strictEqual(pw.canAddNewCatalogItem(60, false), false);
+    assert.strictEqual(pw.canAddNewCatalogItem(500, true), true);
+    assert.strictEqual(pw.remainingFreeSlots(60, false), 0);
+  });
+  await test("offer stages: first, 80% warn, limit; dismissed flags respected", async () => {
+    const pctx = makeContext();
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    assert.strictEqual(pw.offerStage(0, false, {}), "first");
+    assert.strictEqual(pw.offerStage(10, false, { first: 1 }), null);
+    assert.strictEqual(pw.offerStage(48, false, { first: 1 }), "warn80");
+    assert.strictEqual(pw.offerStage(48, false, { first: 1, warn80: 1 }), null);
+    assert.strictEqual(pw.offerStage(60, false, { first: 1, warn80: 1 }), "limit");
+    assert.strictEqual(pw.offerStage(60, true, {}), null);
+  });
+  await test("web purchase is labelled simulation and persists entitlement", async () => {
+    const storage = makeLocalStorage();
+    const pctx = makeContext({ storage });
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    assert.strictEqual(pw.isUnlocked(storage), false);
+    assert.strictEqual(pw.BillingService.isSimulation(), true);
+    const res = await pw.BillingService.purchase(storage);
+    assert.strictEqual(res.ok, true); assert.strictEqual(res.simulated, true);
+    assert.strictEqual(pw.isUnlocked(storage), true);
+    const again = await pw.BillingService.purchase(storage);
+    assert.strictEqual(again.alreadyOwned, true);
+    const restored = await pw.BillingService.restore(storage);
+    assert.strictEqual(restored.ok, true);
+  });
+  await test("native without billing plugin never fake-unlocks", async () => {
+    const storage = makeLocalStorage();
+    const pctx = makeContext({ storage });
+    pctx.Capacitor = { isNativePlatform: () => true, Plugins: {} };
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    const res = await pw.BillingService.purchase(storage);
+    assert.strictEqual(res.ok, false);
+    assert.strictEqual(res.reason, "billing_unavailable");
+    assert.strictEqual(pw.isUnlocked(storage), false);
+  });
+  await test("native plugin purchase/restore unlock via Play Billing stub", async () => {
+    const storage = makeLocalStorage();
+    const pctx = makeContext({ storage });
+    pctx.Capacitor = { isNativePlatform: () => true, Plugins: {
+      PantryBilling: {
+        purchase: async ({ productId }) => ({ owned: productId === "pantry_unlock_full" }),
+        restore: async () => ({ owned: true })
+      } } };
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    const res = await pw.BillingService.purchase(storage);
+    assert.strictEqual(res.ok, true); assert.strictEqual(res.simulated, false);
+    assert.strictEqual(pw.getEntitlement(storage).source, "google-play");
+  });
+  await test("guard only on new catalog items; scanner locked; backup untouched", async () => {
+    const src = read("script.js");
+    assert.ok(src.includes("guardNewCatalogItem(existing)"), "creation paths guarded");
+    assert.ok(src.includes("if (!isUnlocked()) { openPaywall(); return; }"), "scanner locked behind unlock");
+    const backupSection = src.slice(src.indexOf("BACKUP & RESTORE (EXPORT / IMPORT JSON)"), src.indexOf("PANTRY & STOCK LIFECYCLE"));
+    assert.ok(!backupSection.includes("guardNewCatalogItem"), "backup/export/import never gated");
+    assert.ok(read("index.html").includes('id="paywallModal"'), "paywall modal present");
+    assert.ok(read("sw.js").includes("./paywall.js"), "paywall cached offline");
+  });
+
   console.log("static checks");
-  await test("sw cache bumped to v7; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v7"));
+  await test("sw cache bumped to v8; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v8"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
-    for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js"]) {
+    for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
     }
   });

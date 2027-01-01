@@ -18,6 +18,15 @@
             <button type="button" id="langToggleBtn" class="secondary-btn" style="flex:0 0 auto;min-width:48px;min-height:40px;padding:6px 10px;font-size:0.85rem;" aria-label="Alterar idioma" data-i18n-aria-label="lang_toggle_aria">EN</button>
         </header>
 
+        <!-- Dismissible freemium offer (first session / 80% / limit) -->
+        <div id="paywallOfferBanner" class="paywall-offer hidden" role="status">
+            <span id="paywallOfferText"></span>
+            <span class="paywall-offer-actions">
+                <button type="button" id="paywallOfferCta" class="suggestion-add-btn" data-i18n="paywall_offer_cta">Ver desbloqueio</button>
+                <button type="button" id="paywallOfferDismiss" class="secondary-btn" data-i18n="paywall_dismiss">Dispensar</button>
+            </span>
+        </div>
+
         <!-- View 1: Shopping List & Cart (no financial totals for fast supermarket flow) -->
         <main id="listaView" class="tab-view">
             <!-- Unified Search & Autocomplete Section -->
@@ -282,8 +291,38 @@
         </div>
     </div>
 
+    <!-- Paywall / one-time unlock modal (dismissible, never blocks existing data) -->
+    <div id="paywallModal" class="modal-overlay hidden">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="paywallTitle">
+            <div class="modal-header">
+                <h3 id="paywallTitle" data-i18n="paywall_title">Desbloqueie o Pantry completo</h3>
+                <button type="button" id="closePaywallBtn" class="close-modal" aria-label="Fechar" data-i18n-aria-label="close_btn">✕</button>
+            </div>
+            <p id="paywallBody" class="checkout-helper"></p>
+            <p id="paywallPrice" class="paywall-price"></p>
+            <div class="paywall-demo">
+                <strong data-i18n="paywall_demo_title">Veja como o scanner funciona (exemplo):</strong>
+                <ul>
+                    <li data-i18n="paywall_demo_item1">Leite integral — 2 un. — $3.49</li>
+                    <li data-i18n="paywall_demo_item2">Arroz branco — 1 un. — $5.99</li>
+                    <li data-i18n="paywall_demo_item3">Café torrado — 1 un. — $8.49</li>
+                </ul>
+                <small data-i18n="paywall_demo_hint">Você confere e edita cada linha antes de guardar na despensa.</small>
+            </div>
+            <p class="pantry-helper" data-i18n="paywall_byok_note"></p>
+            <p id="paywallSimulationNote" class="pantry-helper hidden" data-i18n="paywall_simulation_note"></p>
+            <small id="paywallStatus" class="backup-status-text hidden" role="status" aria-live="polite"></small>
+            <div class="modal-actions" style="flex-wrap:wrap;gap:8px;">
+                <button type="button" id="paywallLaterBtn" class="secondary-btn" data-i18n="paywall_later_btn">Agora não</button>
+                <button type="button" id="paywallRestoreBtn" class="secondary-btn" data-i18n="paywall_restore_btn">Restaurar compra</button>
+                <button type="button" id="paywallUnlockBtn" class="confirm-btn"></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Offline-First Local Modules (Zero Firebase dependency) -->
     <script src="i18n.js"></script>
+    <script src="paywall.js"></script>
     <script src="db-indexeddb.js"></script>
     <script src="backup-restore.js"></script>
     <script src="scanner-camera.js"></script>
