@@ -126,6 +126,159 @@ const backupRestoreMode = document.getElementById('backupRestoreMode');
 const backupStatusText = document.getElementById('backupStatusText');
 
 // =================================================================
+// FREEMIUM PAYWALL (hybrid: 60 free catalog items, unlock = unlimited +
+// scanner; backup/export/import/delete and existing data always free)
+// =================================================================
+const pw = () => window.PantryPaywall || null;
+const isUnlocked = () => Boolean(pw() && pw().isUnlocked());
+let currentOfferStage = null;
+
+const setPaywallStatus = (msg, isError = false) => {
+  const el = document.getElementById('paywallStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = isError ? '#b91c1c' : '#0f766e';
+  el.classList.toggle('hidden', !msg);
+};
+
+const renderPaywallTexts = () => {
+  if (!pw()) return;
+  const limit = pw().FREE_CATALOG_LIMIT;
+  const price = pw().PRICE_LABEL;
+  const body = document.getElementById('paywallBody');
+  if (body) body.textContent = tr('paywall_body', { limit });
+  const priceEl = document.getElementById('paywallPrice');
+  if (priceEl) priceEl.textContent = tr('paywall_price', { price });
+  const unlockBtn = document.getElementById('paywallUnlockBtn');
+  if (unlockBtn) unlockBtn.textContent = tr('paywall_unlock_btn', { price });
+  const simNote = document.getElementById('paywallSimulationNote');
+  if (simNote) simNote.classList.toggle('hidden', !pw().BillingService.isSimulation());
+  const scanBtn = document.getElementById('scanReceiptBtn');
+  if (scanBtn) scanBtn.textContent = isUnlocked() ? tr('scan_receipt_btn') : tr('paywall_scanner_locked');
+};
+
+const openPaywall = () => {
+  renderPaywallTexts();
+  setPaywallStatus('');
+  const modal = document.getElementById('paywallModal');
+  if (modal) modal.classList.remove('hidden');
+};
+
+const closePaywall = () => {
+  const modal = document.getElementById('paywallModal');
+  if (modal) modal.classList.add('hidden');
+};
+
+/** Dismissible offer banner: first session, 80% of limit, at limit. */
+const maybeShowPaywallOffer = () => {
+  const banner = document.getElementById('paywallOfferBanner');
+  if (!banner || !pw()) return;
+  const stage = pw().offerStage(catalogCache.size, isUnlocked(), pw().getOfferFlags());
+  currentOfferStage = stage;
+  if (!stage) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const text = document.getElementById('paywallOfferText');
+  if (text) {
+    const key = stage === 'limit' ? 'paywall_offer_limit'
+      : stage === 'warn80' ? 'paywall_offer_warn80' : 'paywall_offer_first';
+    text.textContent = tr(key, { count: catalogCache.size, limit: pw().FREE_CATALOG_LIMIT });
+  }
+  banner.classList.remove('hidden');
+};
+
+/**
+ * Gate for creating a NEW catalog item only. Existing items, list moves,
+ * stock edits, backup/import/export and deletion never pass through here.
+ */
+const guardNewCatalogItem = (existing) => {
+  if (existing || !pw()) return true;
+  if (pw().canAddNewCatalogItem(catalogCache.size, isUnlocked())) return true;
+  maybeShowPaywallOffer();
+  openPaywall();
+  return false;
+};
+
+const afterUnlockChanged = async () => {
+  renderPaywallTexts();
+  maybeShowPaywallOffer();
+  await reloadAppData();
+};
+
+const bindPaywallUi = () => {
+  const banner = document.getElementById('paywallOfferBanner');
+  const cta = document.getElementById('paywallOfferCta');
+  const dismiss = document.getElementById('paywallOfferDismiss');
+  if (cta && !cta.dataset.bound) {
+    cta.dataset.bound = 'true';
+    cta.addEventListener('click', () => {
+      if (pw() && currentOfferStage) pw().markOfferSeen(currentOfferStage);
+      if (banner) banner.classList.add('hidden');
+      openPaywall();
+    });
+  }
+  if (dismiss && !dismiss.dataset.bound) {
+    dismiss.dataset.bound = 'true';
+    dismiss.addEventListener('click', () => {
+      if (pw() && currentOfferStage) pw().markOfferSeen(currentOfferStage);
+      if (banner) banner.classList.add('hidden');
+    });
+  }
+  const closeBtn = document.getElementById('closePaywallBtn');
+  const laterBtn = document.getElementById('paywallLaterBtn');
+  [closeBtn, laterBtn].forEach((btn) => {
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = 'true';
+      btn.addEventListener('click', closePaywall);
+    }
+  });
+  const unlockBtn = document.getElementById('paywallUnlockBtn');
+  if (unlockBtn && !unlockBtn.dataset.bound) {
+    unlockBtn.dataset.bound = 'true';
+    unlockBtn.addEventListener('click', async () => {
+      if (!pw()) return;
+      unlockBtn.disabled = true;
+      try {
+        const res = await pw().BillingService.purchase();
+        if (res && res.ok) {
+          setPaywallStatus(tr(res.simulated ? 'paywall_unlocked_sim' : 'paywall_unlocked_ok'));
+          await afterUnlockChanged();
+          setTimeout(closePaywall, 900);
+        } else {
+          setPaywallStatus(tr('paywall_billing_unavailable'), true);
+        }
+      } finally {
+        unlockBtn.disabled = false;
+      }
+    });
+  }
+  const restoreBtn = document.getElementById('paywallRestoreBtn');
+  if (restoreBtn && !restoreBtn.dataset.bound) {
+    restoreBtn.dataset.bound = 'true';
+    restoreBtn.addEventListener('click', async () => {
+      if (!pw()) return;
+      restoreBtn.disabled = true;
+      try {
+        const res = await pw().BillingService.restore();
+        if (res && res.ok) {
+          setPaywallStatus(tr('paywall_restore_ok'));
+          await afterUnlockChanged();
+          setTimeout(closePaywall, 900);
+        } else if (res && res.reason === 'billing_unavailable') {
+          setPaywallStatus(tr('paywall_billing_unavailable'), true);
+        } else {
+          setPaywallStatus(tr('paywall_restore_none'), true);
+        }
+      } finally {
+        restoreBtn.disabled = false;
+      }
+    });
+  }
+};
+bindPaywallUi();
+
+// =================================================================
 // NORMALIZATION, SORTING & UNIT PRICE UTILITIES
 // =================================================================
 const normalizeStr = (str) => (str || '').toString().trim().toLowerCase();
@@ -450,6 +603,7 @@ const createPantryItemDirect = async (payload) => {
   }
 
   const existing = findCatalogItemByName(normName);
+  if (!guardNewCatalogItem(existing)) return false;
   const qtyToAdd = parseNonNegativeInt(payload.quantidadeAtual, 1);
   // Quick-add does not ask for a minimum: never wipe a configured threshold.
   const minQty = payload.quantidadeMinima === undefined || payload.quantidadeMinima === null
@@ -484,9 +638,11 @@ const createPantryItemDirect = async (payload) => {
       });
     }
     await reloadAppData();
+    return true;
   } catch (error) {
     console.error('Erro ao cadastrar item direto na despensa:', error);
     alert(tr('err_pantry_save'));
+    return false;
   }
 };
 
@@ -761,15 +917,17 @@ const renderPantryInventory = () => {
       quickNameInput.focus();
       return;
     }
-    await createPantryItemDirect({
+    const added = await createPantryItemDirect({
       nome: rawName,
       quantidadeAtual: quickQtyInput.value,
       // quantidadeMinima omitted on purpose: keep any configured minimum.
       local: DEFAULT_PANTRY_LOCATION,
       tipoContagem: DEFAULT_UNIT_LABEL
     });
-    quickNameInput.value = '';
-    quickQtyInput.value = '1';
+    if (added) {
+      quickNameInput.value = '';
+      quickQtyInput.value = '1';
+    }
   };
 
   if (quickAddBtn) quickAddBtn.addEventListener('click', submitQuickAdd);
@@ -866,6 +1024,8 @@ const reloadAppData = async () => {
 
     renderShoppingAndCart();
     renderPantryInventory();
+    renderPaywallTexts();
+    maybeShowPaywallOffer();
 
     if (autocompleteDropdown && !autocompleteDropdown.classList.contains('hidden')) {
       handleSearchInput();
@@ -876,6 +1036,7 @@ const reloadAppData = async () => {
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
+  if (pw()) { try { await pw().BillingService.refresh(); } catch (_e) { /* best effort */ } }
   await reloadAppData();
   ensureCheckoutModalDom();
   maybeShowBackupReminder();
@@ -1007,6 +1168,7 @@ const addItemToShoppingList = async (normalizedName, isPromoOnlyFlag = false) =>
 
   try {
     const existing = findCatalogItemByName(normName);
+    if (!guardNewCatalogItem(existing)) return false;
 
     await upsertItem({
       ...(existing || {}),
@@ -1395,6 +1557,7 @@ const ensureCheckoutModalDom = () => {
   if (toggleByokKeyBtn && byokKeyPanel && !toggleByokKeyBtn.dataset.bound) {
     toggleByokKeyBtn.dataset.bound = 'true';
     toggleByokKeyBtn.addEventListener('click', () => {
+      if (!isUnlocked()) { openPaywall(); return; }
       const willOpen = byokKeyPanel.classList.contains('hidden');
       byokKeyPanel.classList.toggle('hidden', !willOpen);
       toggleByokKeyBtn.setAttribute('aria-expanded', String(willOpen));
@@ -1427,6 +1590,7 @@ const ensureCheckoutModalDom = () => {
   if (scanReceiptBtn && receiptFileInput && !scanReceiptBtn.dataset.bound) {
     scanReceiptBtn.dataset.bound = 'true';
     scanReceiptBtn.addEventListener('click', () => {
+      if (!isUnlocked()) { openPaywall(); return; }
       if (!window.ScannerCamera) {
         setScannerStatus(tr('scanner_module_not_found'), true);
         return;
@@ -1974,6 +2138,8 @@ const initI18nAndPersistence = () => {
     switchTab(activeTab);
     renderShoppingAndCart();
     renderPantryInventory();
+    renderPaywallTexts();
+    maybeShowPaywallOffer();
     if (itemNameInput && itemNameInput.value.trim()) handleSearchInput();
     if (buyModal && !buyModal.classList.contains('hidden')) {
       loadMarketsDropdown();
@@ -1990,7 +2156,7 @@ initI18nAndPersistence();
 
 // Esc closes the open modal; Tab is trapped inside it (contained a11y fix).
 document.addEventListener('keydown', (e) => {
-  const openModal = [buyModal, document.getElementById('checkoutModal'), editNameModal]
+  const openModal = [buyModal, document.getElementById('checkoutModal'), editNameModal, document.getElementById('paywallModal')]
     .find((m) => m && !m.classList.contains('hidden'));
   if (!openModal) return;
   if (e.key === 'Escape') {

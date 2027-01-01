@@ -57,6 +57,7 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 | `db-indexeddb.js` | Persistência local (IndexedDB): itens, tombstones, export/import atômico |
 | `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
 | `i18n.js` | Dicionário PT-BR/EN, detecção por `navigator.language`, persistência da escolha |
+| `paywall.js` | Freemium: limite de 60 itens gratuitos, desbloqueio único e camada de billing (Play Billing no nativo; simulação rotulada na web de teste) |
 | `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK) e código de barras (Open Food Facts) |
 | `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
 | `manifest.json` + `sw.js` | PWA instalável e cache offline (subir a versão do cache a cada alteração) |
@@ -84,11 +85,14 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 - **Idioma:** botão EN/PT no cabeçalho, troca imediata e persistida; na
   primeira abertura segue o idioma do navegador.
 
-- **Modelo comercial (decisão do dono, 2026-12-31):** a primeira versão
-  **não** será gratuita — preço bem baixo, quase simbólico, para gerar caixa
-  desde o lançamento (valor e formato da cobrança ainda a definir; nenhuma
-  cobrança implementada no código por enquanto). O scanner BYOK fica
-  **visível já na primeira versão**, sem feature flag escondendo.
+- **Modelo comercial (decisão do dono, 2026-12-31, após pesquisa de
+  mercado):** download grátis + desbloqueio único (teste CA$ 4,99, preço BR
+  localizado manualmente). Grátis para sempre: lista ilimitada, até 60 itens
+  de catálogo e backup/exportação/importação/exclusão sempre grátis; o
+  desbloqueio libera itens ilimitados + scanner BYOK. Ao bater no limite só
+  não adiciona item novo — nunca somente-leitura. Na web de teste o
+  desbloqueio é simulação rotulada, sem cobrança; no app Android a cobrança
+  é via Google Play Billing.
 
 ## Copyright
 

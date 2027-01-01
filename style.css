@@ -976,3 +976,10 @@ body {
     color: #0f172a;
     font-size: 1rem;
 }
+
+/* Freemium offer banner + paywall */
+.paywall-offer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#ecfdf5;border:1px solid #0f766e;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:.9rem}
+.paywall-offer-actions{display:flex;gap:8px;flex:0 0 auto}
+.paywall-price{font-weight:700;font-size:1.05rem;margin:6px 0}
+.paywall-demo{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:10px 0}
+.paywall-demo ul{margin:6px 0;padding-left:18px}
