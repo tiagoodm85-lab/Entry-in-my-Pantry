@@ -75,8 +75,14 @@ async function buildPortableBackupPayload() {
     return payload;
 }
 
+function backupFileBaseName() {
+    const lang = (typeof window !== "undefined" && window.I18N && window.I18N.getLang)
+        ? window.I18N.getLang() : "pt-BR";
+    return lang === "pt-BR" ? "tio-do-estoque" : "entry-in-my-pantry";
+}
+
 function downloadBackupJsonFile(payload) {
-    const filename = `tio-do-estoque-backup-${formatBackupDateStamp()}.json`;
+    const filename = `${backupFileBaseName()}-backup-${formatBackupDateStamp()}.json`;
     const serialized = JSON.stringify(payload, null, 2);
     const blob = new Blob([serialized], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);

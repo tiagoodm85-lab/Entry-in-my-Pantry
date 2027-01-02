@@ -58,7 +58,7 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 | `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
 | `i18n.js` | Dicionário PT-BR/EN, detecção por `navigator.language`, persistência da escolha |
 | `paywall.js` | Freemium: limite de 60 itens gratuitos, desbloqueio único e camada de billing (Play Billing no nativo; simulação rotulada na web de teste) |
-| `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK) e código de barras (Open Food Facts) |
+| `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK) |
 | `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
 | `manifest.json` + `sw.js` | PWA instalável e cache offline (subir a versão do cache a cada alteração) |
 | `tests/run-tests.js` | Testes lógicos automatizados (não faz parte do app) |

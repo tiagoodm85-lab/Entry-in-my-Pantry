@@ -1,7 +1,7 @@
 {
   "name": "Entry in my Pantry",
   "short_name": "My Pantry",
-  "description": "Lista de compras e controle de despensa 100% offline.",
+  "description": "Offline shopping list and pantry tracker / Liste d'épicerie et garde-manger hors ligne / Lista de compras e despensa offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -14,5 +14,7 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "lang": "en-CA",
+  "dir": "ltr"
 }
