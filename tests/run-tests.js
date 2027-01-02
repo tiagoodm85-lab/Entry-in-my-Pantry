@@ -235,16 +235,16 @@ const item = (over = {}) => ({
   await test("legacy collections backup imports and does not overwrite newer", async () => {
     const legacy = {
       collections: {
-        estoque: [{ id: "item_2", nome: "arroz legado", quantidadeAtual: 9, quantidadeMinima: 2 }],
+        estoque: [{ id: "item_2", nome: "arroz novo", quantidadeAtual: 9, quantidadeMinima: 2 }],
         lista_atual: [{ id: "legacy_cafe", nome: "café", quantidadeAtual: 0 }]
       }
     };
     const r = await ctx.restorePortableBackupPayload(legacy, "merge");
     assert.strictEqual(r.restoredCount, 1, "only the new legacy item applies");
     const all = await ctx.getAllItems();
-    const arroz = all.find((i) => i.id === "item_2");
-    assert.strictEqual(arroz.name, "arroz novo", "newer local data preserved");
-    const cafe = all.find((i) => i.id === "legacy_cafe");
+    const arroz = all.find((i) => i.name === "arroz novo");
+    assert.ok(arroz, "newer local data preserved, no duplicate by name");
+    const cafe = all.find((i) => i.name === "café");
     assert.strictEqual(cafe.list_status, "pending");
   });
 
@@ -275,6 +275,79 @@ const item = (over = {}) => ({
     const v = ctx.validateBackupPayload({ items: [item({ is_promo: true, soNaPromo: false })] });
     assert.strictEqual(v.items[0].is_promo, true);
     assert.strictEqual(v.items[0].soNaPromo, false);
+  });
+
+
+  await test("Lista backup converts faithfully: markets, dedupe, history, cart", async () => {
+    const lista = {
+      appId: "compra-e-despensa", schemaVersion: "1.0.0",
+      collections: {
+        mercados: [{ id: "m1", nome: "Mercado Central" }, { id: "m2", nome: "Atacadão" }],
+        produtos: [{ nome: "café", ultimoPreco: 18.9, ultimoPrecoUnitario: 37.8, ultimoMercado: "Atacadão",
+          melhorPrecoNormal: 16.5, melhorUnitNormal: 33, melhorMercadoNormal: "Mercado Central",
+          melhorPrecoPromo: null, melhorUnitPromo: null, dataUltimaCompra: "2026-12-20T12:00:00.000Z",
+          ultimaCompraEmPromo: true, soNaPromo: true, ultimaMedidaQtd: 500, ultimaMedidaUnidade: "g" }],
+        estoque: [{ nome: "Café", quantidadeAtual: 3, quantidadeMinima: 1, local: "despensa", tipoContagem: "Pacotes" },
+                  { nome: "arroz", quantidadeAtual: 2, quantidadeMinima: 1, local: "armario", tipoContagem: "Unidades" }],
+        lista_atual: [{ nome: "cafe", noCarrinho: true, precoCarrinho: 17.5, mercadoCarrinho: "Mercado Central", tipoContagem: "Pacotes" },
+                      { nome: "leite", noCarrinho: false, precoCarrinho: 0 }]
+      }
+    };
+    const v = ctx.validateBackupPayload(lista);
+    assert.strictEqual(v.legacy, true);
+    assert.strictEqual(v.items.length, 3, "cafe deduped across 3 collections; markets are not items");
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(v.markets)).sort(), ["Atacadão", "Mercado Central"]);
+    const cafe = v.items.find((i) => i.normalized_name.includes("caf"));
+    assert.strictEqual(cafe.current_qty, 3); assert.strictEqual(cafe.min_qty, 1);
+    assert.strictEqual(cafe.list_status, "in_cart", "cart state preserved");
+    assert.strictEqual(cafe.precoCarrinho, 17.5);
+    assert.strictEqual(cafe.ultimoPreco, 18.9); assert.strictEqual(cafe.melhorPrecoNormal, 16.5);
+    assert.strictEqual(cafe.dataUltimaCompra, "2026-12-20T12:00:00.000Z");
+    assert.strictEqual(cafe.local, "despensa"); assert.strictEqual(cafe.tipoContagem, "Pacotes");
+    assert.strictEqual(cafe.soNaPromo, true); assert.strictEqual(cafe.is_promo, true);
+    assert.strictEqual(cafe.last_unit_price, 37.8);
+    const again = ctx.validateBackupPayload(lista);
+    assert.strictEqual(again.items.find((i) => i.normalized_name.includes("caf")).id, cafe.id, "deterministic id");
+    // Nameless legacy entry rejects the whole file.
+    assert.throws(() => ctx.validateBackupPayload({ collections: { estoque: [{ quantidadeAtual: 1 }] } }), /Backup inválido/);
+  });
+
+  await test("replace restores >100 items editable; merge cannot expand free catalog past 60", async () => {
+    const mk = (n, prefix) => Array.from({ length: n }, (_, i) => item({
+      id: prefix + i, name: prefix + " item " + i, updated_at: 5000 + i }));
+    const big = { app: "tio_do_estoque", version: "1.3.0", items: mk(120, "bulk"), markets: [] };
+    const r1 = await ctx.restorePortableBackupPayload(big, "replace", { unlocked: false });
+    assert.strictEqual(r1.restoredCount, 120, "replace restores whole backup over the limit");
+    assert.strictEqual((await ctx.getAllItems()).length, 120);
+    // Merge with 50 brand-new names: none may enter (already over 60).
+    const r2 = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: mk(50, "extra"), markets: [] }, "merge", { unlocked: false });
+    assert.strictEqual(r2.skippedByLimit, 50, "merge cannot expand free catalog");
+    assert.strictEqual((await ctx.getAllItems()).length, 120);
+    // Updating existing items by merge still works over the limit.
+    const upd = mk(5, "bulk").map((it) => ({ ...it, current_qty: 9, updated_at: 99999 }));
+    const r3 = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: upd, markets: [] }, "merge", { unlocked: false });
+    assert.strictEqual(r3.restoredCount, 5); assert.strictEqual(r3.skippedByLimit, 0);
+    // From 55 items, merge admits exactly 5 new names, repeated merge admits 0 more.
+    await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: mk(55, "base"), markets: [] }, "replace", { unlocked: false });
+    const r4 = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: mk(20, "novo"), markets: [] }, "merge", { unlocked: false });
+    assert.strictEqual(r4.skippedByLimit, 15);
+    assert.strictEqual((await ctx.getAllItems()).length, 60);
+    const r5 = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: mk(20, "outro"), markets: [] }, "merge", { unlocked: false });
+    assert.strictEqual(r5.skippedByLimit, 20, "repeated merges stay capped");
+    // Unlocked merge has no cap; invalid file erases nothing.
+    const r6 = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: mk(20, "livre"), markets: [] }, "merge", { unlocked: true });
+    assert.strictEqual(r6.skippedByLimit, 0);
+    const beforeCount = (await ctx.getAllItems()).length;
+    await assert.rejects(
+      () => ctx.restorePortableBackupPayload({ collections: { estoque: [{ nome: 42 }] } }, "replace", { unlocked: false }),
+      /Backup inválido/);
+    assert.strictEqual((await ctx.getAllItems()).length, beforeCount, "invalid file erases nothing");
   });
 
   console.log("scanner URLs");
@@ -627,8 +700,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v13; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v13"));
+  await test("sw cache bumped to v14; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v14"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");

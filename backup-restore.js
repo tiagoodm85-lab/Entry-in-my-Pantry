@@ -24,7 +24,7 @@ const BACKUP_MAX_ID_LENGTH = 200;
 const BACKUP_MAX_MARKET_LENGTH = 100;
 const BACKUP_MAX_STRING_LENGTH = 5000;
 const BACKUP_MAX_NUMBER = 1e9;
-const BACKUP_KNOWN_APP_IDS = ["tio_do_estoque", "entry-in-my-pantry", "entry_in_my_pantry"];
+const BACKUP_KNOWN_APP_IDS = ["tio_do_estoque", "entry-in-my-pantry", "entry_in_my_pantry", "compra-e-despensa"];
 const BACKUP_VALID_LIST_STATUSES = ["inactive", "pending", "in_cart", "awaiting_storage"];
 const BACKUP_NUMERIC_FIELDS = [
     "current_qty", "min_qty", "quantidadeAtual", "quantidadeMinima",
@@ -100,7 +100,7 @@ function downloadBackupJsonFile(payload) {
  * Deep-checks unknown/extra fields for dangerous keys and absurd sizes,
  * so imported JSON cannot smuggle prototype pollution or bloat.
  */
-function assertSafeBackupValue(value, depth) {
+function assertSafeBackupValue(value, depth, key) {
     if (depth > 6) {
         throw backupValidationError("estrutura aninhada demais.", "structure nested too deeply.");
     }
@@ -111,7 +111,9 @@ function assertSafeBackupValue(value, depth) {
         return;
     }
     if (typeof value === "number") {
-        if (!Number.isFinite(value) || Math.abs(value) > BACKUP_MAX_NUMBER * 1000) {
+        const cap = (key === "updated_at" || key === "dataUltimaCompra" || key === "timestamp" || key === "atualizadoEm")
+            ? 1e15 : BACKUP_MAX_NUMBER * 1000; // epoch-ms timestamps are legitimately large
+        if (!Number.isFinite(value) || Math.abs(value) > cap) {
             throw backupValidationError("número inválido no arquivo.", "invalid number in file.");
         }
         return;
@@ -120,7 +122,7 @@ function assertSafeBackupValue(value, depth) {
         if (value.length > BACKUP_MAX_ITEMS) {
             throw backupValidationError("lista grande demais no arquivo.", "list too large in file.");
         }
-        value.forEach((entry) => assertSafeBackupValue(entry, depth + 1));
+        value.forEach((entry) => assertSafeBackupValue(entry, depth + 1, key));
         return;
     }
     if (value && typeof value === "object") {
@@ -128,7 +130,7 @@ function assertSafeBackupValue(value, depth) {
             if (key === "__proto__" || key === "constructor" || key === "prototype") {
                 throw backupValidationError("chave não permitida no arquivo.", "disallowed key in file.");
             }
-            assertSafeBackupValue(value[key], depth + 1);
+            assertSafeBackupValue(value[key], depth + 1, key);
         });
     }
 }
@@ -194,48 +196,127 @@ function validateBackupItem(raw, index) {
     return item;
 }
 
+/** Accent/case-insensitive name key: "Café" and "cafe" are one product. */
+function backupNormalizeName(name) {
+    return String(name || "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Deterministic id for a legacy product: same name, same id, every import. */
+function legacyItemId(normalizedName) {
+    let hash = 5381;
+    for (let i = 0; i < normalizedName.length; i++) {
+        hash = ((hash << 5) + hash + normalizedName.charCodeAt(i)) >>> 0;
+    }
+    const slug = normalizedName.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    return `legacy_${slug || "item"}_${hash.toString(16)}`;
+}
+
+function legacyTimestampMs(value) {
+    if (value === null || value === undefined) return 0;
+    if (typeof value === "number" && Number.isFinite(value)) return value > 0 ? value : 0;
+    if (typeof value === "string") {
+        const ms = Date.parse(value);
+        return Number.isFinite(ms) && ms > 0 ? ms : 0;
+    }
+    if (typeof value === "object" && Number.isFinite(value.seconds)) return value.seconds * 1000;
+    return 0;
+}
+
+const BACKUP_LEGACY_MARKET_FIELDS = ["ultimoMercado", "melhorMercadoPromo", "melhorMercadoNormal", "mercadoCarrinho", "mercado"];
+const BACKUP_STATUS_PRIORITY = { inactive: 0, awaiting_storage: 1, pending: 2, in_cart: 3 };
+
 /**
- * Converts legacy Firestore-era `collections` backups into current items.
- * Legacy entries carry no reliable timestamp, so updated_at stays 0: in merge
- * mode they only fill gaps and never overwrite newer local data.
+ * Converts a Lista de Compras backup (`collections`: estoque, lista_atual,
+ * produtos, mercados) into Pantry items + markets, faithfully:
+ * - `mercados` become the markets list, never phantom catalog items;
+ * - the same product in estoque/lista_atual/produtos becomes ONE item
+ *   (deduplicated by accent-insensitive normalized name, deterministic id);
+ * - price history (ultimoPreco/melhorPreco/dataUltimaCompra), local,
+ *   tipoContagem/medidas and cart state (noCarrinho/precoCarrinho) survive;
+ * - a nameless entry rejects the WHOLE file before anything is written.
+ * @returns {{items: Array<Object>, markets: Array<string>}}
  */
 function convertLegacyCollections(collections) {
-    const byId = new Map();
-    Object.keys(collections).forEach((col) => {
+    const byName = new Map();
+    const markets = [];
+    const marketKeys = new Set();
+    const addMarket = (raw) => {
+        const name = typeof raw === "string" ? raw.trim() : "";
+        if (name && name.length <= BACKUP_MAX_MARKET_LENGTH && !marketKeys.has(name.toLowerCase())) {
+            marketKeys.add(name.toLowerCase());
+            markets.push(name);
+        }
+    };
+    let total = 0;
+    // Fixed order: history first, then stock, then list/cart state wins.
+    const order = ["produtos", "estoque", "lista_atual", "mercados"];
+    const names = [...order.filter((c) => c in collections),
+        ...Object.keys(collections).filter((c) => !order.includes(c))];
+    names.forEach((col) => {
         const arr = collections[col];
         if (!Array.isArray(arr)) {
             throw backupValidationError(`coleção legada "${col}" inválida.`, `legacy collection "${col}" is invalid.`);
         }
-        if (arr.length > BACKUP_MAX_ITEMS) {
+        total += arr.length;
+        if (total > BACKUP_MAX_ITEMS) {
             throw backupValidationError("backup grande demais.", "backup too large.");
         }
         arr.forEach((doc, index) => {
             if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
                 throw backupValidationError(`item legado ${index + 1} inválido.`, `legacy item ${index + 1} is invalid.`);
             }
-            const converted = validateBackupItem({
-                id: typeof doc.id === "string" && doc.id ? doc.id : `legacy_${col}_${index}`,
-                name: doc.nome || doc.name,
-                current_qty: Number(doc.quantidadeAtual !== undefined ? doc.quantidadeAtual : (doc.current_qty || 0)),
-                min_qty: Number(doc.quantidadeMinima !== undefined ? doc.quantidadeMinima : (doc.min_qty || 0)),
-                list_status: col === "lista_atual" ? "pending" : (col === "estoque" ? "awaiting_storage" : "inactive"),
-                last_unit_price: Number(doc.precoPago !== undefined ? doc.precoPago : (doc.last_unit_price || 0)),
-                price_unit_ref: doc.unidade || doc.price_unit_ref || "un",
-                updated_at: Number(doc.updated_at) || 0,
-                version: Number.isInteger(doc.version) ? doc.version : 0,
-                is_deleted: Boolean(doc.is_deleted),
-                soNaPromo: Boolean(doc.soNaPromo)
-            }, index);
-            const previous = byId.get(converted.id);
-            if (previous) {
-                converted.current_qty = Math.max(previous.current_qty, converted.current_qty);
-                converted.min_qty = Math.max(previous.min_qty, converted.min_qty);
-                if (previous.list_status === "pending") converted.list_status = "pending";
+            assertSafeBackupValue(doc, 0);
+            const rawName = doc.nome || doc.name;
+            if (typeof rawName !== "string" || !rawName.trim()) {
+                throw backupValidationError(
+                    `item legado ${index + 1} sem nome na coleção "${col}".`,
+                    `legacy item ${index + 1} has no name in collection "${col}".`);
             }
-            byId.set(converted.id, converted);
+            if (col === "mercados") { addMarket(rawName); return; }
+            BACKUP_LEGACY_MARKET_FIELDS.forEach((f) => addMarket(doc[f]));
+            const key = backupNormalizeName(rawName);
+            const prev = byName.get(key) || {};
+            // Preserve every legacy field; drop nulls (Infinity best prices
+            // export as null) so they never erase a known value.
+            const merged = { ...prev };
+            Object.keys(doc).forEach((field) => {
+                if (field === "id" || doc[field] === null || doc[field] === undefined) return;
+                merged[field] = doc[field];
+            });
+            merged.nome = prev.nome || rawName.trim();
+            merged.quantidadeAtual = Math.max(Number(prev.quantidadeAtual) || 0, Number(doc.quantidadeAtual ?? doc.current_qty) || 0);
+            merged.quantidadeMinima = Math.max(Number(prev.quantidadeMinima) || 0, Number(doc.quantidadeMinima ?? doc.min_qty) || 0);
+            const status = col === "lista_atual"
+                ? (doc.noCarrinho ? "in_cart" : "pending")
+                : (BACKUP_VALID_LIST_STATUSES.includes(doc.list_status) ? doc.list_status : "inactive");
+            merged.list_status = (BACKUP_STATUS_PRIORITY[status] >= BACKUP_STATUS_PRIORITY[prev.list_status || "inactive"])
+                ? status : prev.list_status;
+            merged.updated_at = Math.max(
+                Number(prev.updated_at) || 0,
+                legacyTimestampMs(doc.updated_at), legacyTimestampMs(doc.dataUltimaCompra),
+                legacyTimestampMs(doc.atualizadoEm), legacyTimestampMs(doc.timestamp));
+            merged.version = Math.max(Number(prev.version) || 0, Number.isInteger(doc.version) ? doc.version : 0);
+            merged.is_deleted = Boolean(prev.is_deleted || doc.is_deleted);
+            merged.soNaPromo = Boolean(prev.soNaPromo || doc.soNaPromo);
+            merged.is_promo = Boolean(doc.ultimaCompraEmPromo ?? doc.is_promo ?? prev.is_promo);
+            byName.set(key, merged);
         });
     });
-    return Array.from(byId.values());
+    const items = Array.from(byName.entries()).map(([key, doc], index) => validateBackupItem({
+        ...doc,
+        id: legacyItemId(key),
+        name: doc.nome,
+        current_qty: doc.quantidadeAtual,
+        min_qty: doc.quantidadeMinima,
+        list_status: doc.list_status || "inactive",
+        last_unit_price: Number(doc.ultimoPrecoUnitario ?? doc.precoPago ?? doc.ultimoPreco ?? doc.last_unit_price) || 0,
+        price_unit_ref: doc.ultimaMedidaUnidade || doc.unidade || doc.price_unit_ref || "un",
+        updated_at: doc.updated_at || 0,
+        version: doc.version || 0
+    }, index));
+    return { items, markets };
 }
 
 function validateBackupMarkets(raw) {
@@ -273,11 +354,13 @@ function validateBackupPayload(payload) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
         throw backupValidationError("o arquivo não contém um backup válido.", "the file does not contain a valid backup.");
     }
-    if (payload.app !== undefined && !BACKUP_KNOWN_APP_IDS.includes(payload.app)) {
+    const declaredApp = payload.app !== undefined ? payload.app : payload.appId;
+    if (declaredApp !== undefined && !BACKUP_KNOWN_APP_IDS.includes(declaredApp)) {
         throw backupValidationError("este arquivo não é um backup deste app.", "this file is not a backup of this app.");
     }
     let items;
     let legacy = false;
+    let legacyMarkets = [];
     if (Array.isArray(payload.items)) {
         if (payload.items.length > BACKUP_MAX_ITEMS) {
             throw backupValidationError("itens demais no arquivo.", "too many items in file.");
@@ -292,11 +375,13 @@ function validateBackupPayload(payload) {
         });
     } else if (payload.collections && typeof payload.collections === "object" && !Array.isArray(payload.collections)) {
         legacy = true;
-        items = convertLegacyCollections(payload.collections);
+        const converted = convertLegacyCollections(payload.collections);
+        items = converted.items;
+        legacyMarkets = converted.markets;
     } else {
         throw backupValidationError("lista de itens não encontrada no arquivo.", "item list not found in the file.");
     }
-    const markets = validateBackupMarkets(payload.markets);
+    const markets = validateBackupMarkets([...(Array.isArray(payload.markets) ? payload.markets : []), ...legacyMarkets]);
     return { items, markets, legacy };
 }
 
@@ -348,7 +433,7 @@ function parseAndValidateBackupFile(file) {
  * with best-effort rollback of the previous market list on failure.
  * @returns {Promise<{restoredCount: number, skippedCount: number, marketsCount: number, mode: string}>}
  */
-async function restorePortableBackupPayload(payload, mode = "merge") {
+async function restorePortableBackupPayload(payload, mode = "merge", options = {}) {
     const restoreMode = mode === "replace" ? "replace" : "merge";
     const validated = payload && Array.isArray(payload.items) && payload.legacy !== undefined && Array.isArray(payload.markets)
         ? validateBackupPayload({ app: BACKUP_APP_ID, items: payload.items, markets: payload.markets })
@@ -359,7 +444,46 @@ async function restorePortableBackupPayload(payload, mode = "merge") {
     let previousMarketsRaw = null;
     try { previousMarketsRaw = localStorage.getItem(BACKUP_MARKETS_STORAGE_KEY); } catch (_err) { /* ignore */ }
 
-    const result = await applyBackupItems(validated.items, restoreMode);
+    // Anti-burla rule (free limit): REPLACE restores everything, always —
+    // your own backup with >60 items comes back whole and editable
+    // (portability is never held hostage). MERGE updates items you already
+    // have without any cap, but NEW catalog names only enter up to the free
+    // limit, so repeated merges can never grow a free catalog past it.
+    // Excess new names are skipped and reported, never silently dropped;
+    // nothing already in the app becomes read-only.
+    let itemsToApply = validated.items;
+    let skippedByLimit = 0;
+    if (restoreMode === "merge") {
+        const paywall = (typeof window !== "undefined" && window.PantryPaywall) || null;
+        const unlocked = options.unlocked !== undefined
+            ? Boolean(options.unlocked)
+            : Boolean(paywall && paywall.isUnlocked());
+        if (!unlocked && typeof getAllItems === "function") {
+            const limit = Number(options.freeLimit) > 0
+                ? Number(options.freeLimit)
+                : (paywall ? paywall.FREE_CATALOG_LIMIT : 60);
+            const existing = await getAllItems();
+            const existingIds = new Set(existing.map((it) => it.id));
+            const existingByName = new Map(existing.filter((it) => !it.is_deleted)
+                .map((it) => [backupNormalizeName(it.normalized_name || it.name), it]));
+            const existingNames = new Set(existingByName.keys());
+            let catalogCount = existingNames.size;
+            itemsToApply = validated.items.filter((item) => {
+                const key = backupNormalizeName(item.normalized_name || item.name);
+                // Same product under a different id (e.g. Lista import):
+                // adopt the stored id so merge compares versions instead of
+                // creating a duplicate, and newer local data still wins.
+                if (!existingIds.has(item.id) && existingByName.has(key)) {
+                    item.id = existingByName.get(key).id;
+                }
+                if (existingIds.has(item.id) || existingNames.has(key)) return true;
+                if (catalogCount < limit) { catalogCount++; existingNames.add(key); return true; }
+                skippedByLimit++;
+                return false;
+            });
+        }
+    }
+    const result = await applyBackupItems(itemsToApply, restoreMode);
 
     let marketsCount = 0;
     try {
@@ -381,6 +505,7 @@ async function restorePortableBackupPayload(payload, mode = "merge") {
     return {
         restoredCount: result.appliedCount,
         skippedCount: result.skippedCount,
+        skippedByLimit,
         marketsCount,
         mode: restoreMode
     };

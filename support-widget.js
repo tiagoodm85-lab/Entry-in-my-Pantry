@@ -1,5 +1,5 @@
 /**
- * @fileoverview Self-contained bilingual (PT-BR / EN) FAQ & Support Widget
+ * @fileoverview Self-contained trilingual (PT-BR / EN / FR-CA) FAQ & Support Widget
  * for Entry in my Pantry PWA.
  *
  * @architecture
@@ -33,6 +33,14 @@
       searchPlaceholder: "Search help (e.g., offline, receipt, stock)...",
       empty: "No matching questions found.",
       loadError: "Could not load frequently asked questions."
+    },
+    "fr-CA": {
+      fabAria: "Ouvrir l’aide et la foire aux questions",
+      title: "Aide et FAQ",
+      closeAria: "Fermer l’aide",
+      searchPlaceholder: "Rechercher (ex. : hors ligne, facture, garde-manger)...",
+      empty: "Aucune question trouvée pour cette recherche.",
+      loadError: "Impossible de charger la foire aux questions."
     }
   };
 
@@ -40,11 +48,14 @@
     const raw = global.I18N && typeof global.I18N.getLang === "function"
       ? global.I18N.getLang()
       : "pt-BR";
-    return (raw === "en" || raw === "en-US") ? "en" : "pt-BR";
+    if (raw === "en" || raw === "en-US") return "en";
+    if (raw === "fr-CA") return "fr-CA";
+    return "pt-BR";
   }
 
   function getFaqLangField() {
-    return getLangKey() === "en" ? "en" : "pt";
+    const key = getLangKey();
+    return key === "en" ? "en" : (key === "fr-CA" ? "fr" : "pt");
   }
 
   function getStrings() {
@@ -273,7 +284,7 @@
     const qNorm = normalizeText(currentQuery);
 
     const filtered = kbData.faqs.filter((item) => {
-      const entry = item[langField] || item.pt;
+      const entry = item[langField] || item.en || item.pt;
       if (!entry) return false;
       if (!qNorm) return true;
       const haystack = [
@@ -293,7 +304,7 @@
     }
 
     filtered.forEach((item) => {
-      const entry = item[langField] || item.pt;
+      const entry = item[langField] || item.en || item.pt;
       const li = document.createElement("li");
       li.className = "sw-item";
 

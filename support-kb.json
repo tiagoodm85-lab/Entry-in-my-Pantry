@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "appName": "Entry in my Pantry",
   "faqs": [
     {
@@ -102,28 +102,51 @@
       "id": "language-switch",
       "category": "uso",
       "pt": {
-        "question": "Como mudo o idioma entre Português e Inglês?",
-        "answer": "Toque no botão EN / PT no canto superior direito do cabeçalho. A troca é imediata, sem recarregar a página, e a sua preferência fica salva no aparelho. Na primeira abertura, o app usa o idioma do navegador (português ou inglês).",
+        "question": "Como o app sabe meu país e como mudo o idioma/mercado?",
+        "answer": "O app não usa GPS nem localização. Na primeira abertura ele segue o idioma do aparelho (português vira Brasil/R$ com leitura NFC-e, francês vira Quebec/CA$, inglês americano vira EUA/US$ e outro inglês vira Canadá/CA$). Depois, quem manda é a sua escolha: toque no botão de idioma no canto superior direito para trocar entre Português, English e Français — moeda e recursos acompanham o idioma escolhido. Um brasileiro fora do Brasil pode escolher Português e usar a leitura de cupom NFC-e normalmente.",
         "keywords": [
           "idioma",
-          "lingua",
+          "pais",
+          "mercado",
+          "gps",
+          "localizacao",
           "portugues",
           "ingles",
-          "traducao",
-          "en",
-          "pt"
+          "frances",
+          "moeda",
+          "nfce",
+          "trocar"
         ]
       },
       "en": {
-        "question": "How do I switch between English and Portuguese?",
-        "answer": "Tap the PT / EN button in the top-right corner of the header. The switch happens instantly without reloading, and your preference is saved on your device. On first launch, the app follows your browser language (Portuguese or English).",
+        "question": "How does the app know my country, and how do I switch language/market?",
+        "answer": "The app never uses GPS or location. On first launch it follows your device language (Portuguese becomes Brazil/R$ with NFC-e reading, French becomes Quebec/CA$, US English becomes USA/US$, other English becomes Canada/CA$). After that your choice rules: tap the language button in the top-right corner to switch between Português, English and Français — currency and features follow the chosen language. A Brazilian living abroad can pick Português and use NFC-e receipt reading normally.",
         "keywords": [
           "language",
-          "english",
+          "country",
+          "market",
+          "gps",
+          "location",
           "portuguese",
-          "translate",
-          "pt",
-          "en"
+          "english",
+          "french",
+          "currency",
+          "nfce",
+          "switch"
+        ]
+      },
+      "fr": {
+        "question": "Comment l’application connaît-elle mon pays, et comment changer de langue/marché ?",
+        "answer": "L’application n’utilise jamais le GPS ni la localisation. Au premier lancement, elle suit la langue de votre appareil (le français devient Québec/CA$, le portugais Brésil/R$ avec lecture NFC-e, l’anglais américain É.-U./US$ et l’autre anglais Canada/CA$). Ensuite, votre choix commande : touchez le bouton de langue en haut à droite pour passer entre Português, English et Français — la devise et les fonctions suivent la langue choisie.",
+        "keywords": [
+          "langue",
+          "pays",
+          "marche",
+          "gps",
+          "localisation",
+          "francais",
+          "devise",
+          "changer"
         ]
       }
     },
@@ -247,7 +270,7 @@
       "category": "dados",
       "pt": {
         "question": "Como faço backup e restauro meus dados?",
-        "answer": "Na aba Despensa, no painel 'Backup & Restauração (JSON)', toque em 'Exportar JSON' para baixar um arquivo com seus itens e mercados cadastrados. Guarde esse arquivo num lugar seguro. Para restaurar, toque em 'Importar JSON' e escolha o arquivo: 'Mesclar' junta com os dados atuais sem sobrescrever itens mais novos; 'Substituir tudo' troca tudo pelo conteúdo do arquivo. O arquivo é validado inteiro antes de qualquer alteração, então um arquivo inválido não apaga seus dados. Exporte um backup de vez em quando e sempre antes de trocar de aparelho ou limpar os dados do navegador.",
+        "answer": "Na aba Despensa, no painel 'Backup & Restauração (JSON)', toque em 'Exportar JSON' para baixar um arquivo com seus itens e mercados cadastrados. Guarde esse arquivo num lugar seguro. Para restaurar, toque em 'Importar JSON' e escolha o arquivo: 'Mesclar' junta com os dados atuais sem sobrescrever itens mais novos; 'Substituir tudo' troca tudo pelo conteúdo do arquivo. O arquivo é validado inteiro antes de qualquer alteração, então um arquivo inválido não apaga seus dados. Exporte um backup de vez em quando e sempre antes de trocar de aparelho ou limpar os dados do navegador. Backup e restauração são sempre grátis. Regra do limite gratuito: 'Substituir tudo' restaura seu backup inteiro, mesmo com mais de 60 itens, e tudo continua editável; 'Mesclar' atualiza os itens que você já tem sem limite, mas itens novos só entram até completar 60 no plano gratuito (o excedente é avisado, nada é apagado). Backup da Lista de Compras também importa: mercados vão para a lista de mercados e o mesmo produto nas coleções vira um item só, com histórico de preços.",
         "keywords": [
           "backup",
           "restaurar",
@@ -262,7 +285,7 @@
       },
       "en": {
         "question": "How do I back up and restore my data?",
-        "answer": "In the Pantry tab, under 'Backup & Restore (JSON)', tap 'Export JSON' to download a file with your items and saved stores. Keep that file somewhere safe. To restore, tap 'Import JSON' and pick the file: 'Merge' combines it with your current data without overwriting newer items; 'Replace everything' swaps everything for the file contents. The file is fully validated before anything changes, so an invalid file cannot erase your data. Export a backup from time to time, and always before switching devices or clearing browser data.",
+        "answer": "In the Pantry tab, under 'Backup & Restore (JSON)', tap 'Export JSON' to download a file with your items and saved stores. Keep that file somewhere safe. To restore, tap 'Import JSON' and pick the file: 'Merge' combines it with your current data without overwriting newer items; 'Replace everything' swaps everything for the file contents. The file is fully validated before anything changes, so an invalid file cannot erase your data. Export a backup from time to time, and always before switching devices or clearing browser data. Backup and restore are always free. Free-limit rule: 'Replace everything' restores your whole backup, even with more than 60 items, and everything stays editable; 'Merge' updates items you already have with no cap, but new items only enter until you reach 60 on the free plan (any excess is reported, nothing is deleted).",
         "keywords": [
           "backup",
           "restore",
@@ -273,6 +296,20 @@
           "lose data",
           "merge",
           "replace"
+        ]
+      },
+      "fr": {
+        "question": "Comment sauvegarder et restaurer mes données ?",
+        "answer": "Dans l’onglet Garde-manger, panneau « Sauvegarde et restauration (JSON) », touchez « Exporter JSON » pour télécharger un fichier avec vos articles et magasins. Pour restaurer, touchez « Importer JSON » : « Fusionner » combine avec vos données actuelles sans écraser les articles plus récents ; « Tout remplacer » échange tout par le contenu du fichier. Le fichier est entièrement validé avant tout changement : un fichier invalide n’efface rien. Sauvegarde et restauration sont toujours gratuites. Règle de la limite gratuite : « Tout remplacer » restaure toute votre sauvegarde, même avec plus de 60 articles, et tout reste modifiable ; « Fusionner » met à jour vos articles existants sans limite, mais les nouveaux articles n’entrent que jusqu’à 60 dans le plan gratuit (l’excédent est signalé, rien n’est supprimé).",
+        "keywords": [
+          "sauvegarde",
+          "restaurer",
+          "exporter",
+          "importer",
+          "json",
+          "fusionner",
+          "remplacer",
+          "limite"
         ]
       }
     },
