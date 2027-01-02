@@ -30,6 +30,19 @@
           "indexeddb",
           "device"
         ]
+      },
+      "fr": {
+        "question": "Mes données restent-elles enregistrées si je ferme l’application ou si je suis hors ligne ?",
+        "answer": "Oui. L’application est hors ligne d’abord : tout reste enregistré localement dans IndexedDB (la base de données interne du navigateur) sur votre appareil, sans nuage ni connexion Internet. Les seules exceptions sont celles que vous déclenchez : la consultation officielle NFC-e au marché du Brésil et la photo de facture avec votre propre clé (BYOK), qui fait partie du déblocage.",
+        "keywords": [
+          "hors ligne",
+          "internet",
+          "enregistrer",
+          "donnees",
+          "local",
+          "indexeddb",
+          "appareil"
+        ]
       }
     },
     {
@@ -37,7 +50,7 @@
       "category": "scanner",
       "pt": {
         "question": "A leitura do cupom NFC-e é grátis mesmo? Preciso de chave?",
-        "answer": "É grátis no plano básico e não precisa de chave de API. Na aba Despensa, toque em \"Ler QR do cupom\" ou cole a URL do QR Code/chave de 44 dígitos: o app consulta a SEFAZ do estado (PR, PE, RJ, RS e SP automáticos), você confere os itens e guarda na despensa. O CPF do cupom é descartado e nada sai do aparelho além da consulta oficial. Em DF/MG a SEFAZ pede captcha, que não automatizamos; nesses casos, confira no site oficial ou use a foto do recibo com IA, que é o extra do desbloqueio.",
+        "answer": "No mercado Brasil, é grátis no plano básico e não precisa de chave de API. Na aba Despensa, toque em \"Ler QR do cupom\" ou cole a URL do QR Code/chave de 44 dígitos: o app consulta a SEFAZ do estado (PR, PE, RJ, RS e SP automáticos), você confere os itens e guarda na despensa. O CPF do cupom é descartado e nada sai do aparelho além da consulta oficial. Nos outros mercados essa leitura não existe. Em DF/MG a SEFAZ pede captcha, que não automatizamos; nesses casos, confira no site oficial ou use a foto do recibo com IA, que é o extra do desbloqueio.",
         "keywords": [
           "nfce",
           "nfc-e",
@@ -61,6 +74,20 @@
           "brazil",
           "tax portal"
         ]
+      },
+      "fr": {
+        "question": "La lecture du reçu NFC-e est-elle vraiment gratuite ? Faut-il une clé ?",
+        "answer": "Au marché du Brésil, elle est gratuite dans le plan de base et ne demande aucune clé d’API. Dans l’onglet Garde-manger, touchez « Lire le code QR du reçu » ou collez l’URL du code QR/la clé de 44 chiffres : l’application consulte le portail fiscal de l’État (PR, PE, RJ, RS et SP automatiques), vous vérifiez les articles et les rangez au garde-manger. Le CPF du reçu est écarté. Dans les autres marchés, cette lecture n’existe pas ; la photo de facture avec IA est l’extra du déblocage.",
+        "keywords": [
+          "nfce",
+          "nfc-e",
+          "recu",
+          "qr",
+          "gratuit",
+          "bresil",
+          "portail fiscal",
+          "sans cle"
+        ]
       }
     },
     {
@@ -68,7 +95,7 @@
       "category": "scanner",
       "pt": {
         "question": "O scanner por foto com IA (BYOK) é o extra do desbloqueio?",
-        "answer": "Sim: a foto do recibo com IA é o extra do desbloqueio único. BYOK (Bring Your Own Key — sua própria chave de API) significa usar sua chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra; a chave fica só no seu aparelho. Importante: no Brasil, a leitura do cupom NFC-e pelo QR Code é GRÁTIS no plano básico, sem chave nenhuma — você não paga por ela. O desbloqueio libera itens ilimitados, histórico/preços e essa foto com IA.",
+        "answer": "Sim: a foto do recibo com IA é o extra do desbloqueio único. BYOK (Bring Your Own Key — sua própria chave de API) significa usar sua chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra; a chave fica só no seu aparelho. Importante: no Brasil, a leitura do cupom NFC-e pelo QR Code é GRÁTIS no plano básico, sem chave nenhuma — você não paga por ela. O desbloqueio libera itens ilimitados, histórico detalhado de preços e essa foto com IA.",
         "keywords": [
           "scanner",
           "recibo",
@@ -85,7 +112,7 @@
       },
       "en": {
         "question": "How does the receipt scanner (BYOK) work?",
-        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos; you review the items on an editable screen and, on confirm, they go into your pantry adding to stock.",
+        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos; you review the items on an editable screen and, on confirm, they go into your pantry adding to stock. The unlock frees unlimited items, detailed price history and this AI photo. In the Brazil market, NFC-e QR receipt reading stays free in the basic plan, with no key.",
         "keywords": [
           "scanner",
           "receipt",
@@ -95,6 +122,24 @@
           "key",
           "api",
           "gemini"
+        ]
+      },
+      "fr": {
+        "question": "La numérisation de facture par photo avec IA (BYOK) est-elle l’extra du déblocage ?",
+        "answer": "Oui : la photo de facture avec IA est l’extra du déblocage unique. BYOK (Bring Your Own Key — votre propre clé d’API) signifie utiliser votre clé gratuite de Google AI Studio avec le bouton ⚙️ dans Terminer les achats ; la clé reste seulement sur votre appareil. Le déblocage libère les articles illimités, l’historique détaillé des prix et cette photo avec IA. Au marché du Brésil, la lecture du reçu NFC-e par code QR reste gratuite dans le plan de base, sans clé.",
+        "keywords": [
+          "scanner",
+          "recu",
+          "facture",
+          "photo",
+          "camera",
+          "byok",
+          "cle",
+          "api",
+          "gemini",
+          "deblocage",
+          "extra",
+          "paye"
         ]
       }
     },
@@ -177,6 +222,18 @@
           "empty",
           "drawer"
         ]
+      },
+      "fr": {
+        "question": "Où sont passés les articles du garde-manger arrivés à zéro ?",
+        "answer": "Pour garder l’écran principal propre, les articles à stock 0 sont déplacés automatiquement dans le tiroir repliable « Épuisés » à la fin de l’onglet Garde-manger. De là, vous pouvez les remettre dans la liste d’épicerie en 1 touche.",
+        "keywords": [
+          "zero",
+          "epuise",
+          "garde-manger",
+          "stock",
+          "tiroir",
+          "disparu"
+        ]
       }
     },
     {
@@ -205,6 +262,17 @@
           "threshold",
           "pantry"
         ]
+      },
+      "fr": {
+        "question": "Comment configurer l’alerte de stock minimum ?",
+        "answer": "Dans l’onglet Garde-manger, touchez le bouton « Min : X » sur la carte du produit. Définissez la quantité minimale souhaitée et touchez Enregistrer. Quand le stock descend à cette valeur ou moins, l’article affiche le badge de réassort.",
+        "keywords": [
+          "minimum",
+          "alerte",
+          "reassort",
+          "limite",
+          "garde-manger"
+        ]
       }
     },
     {
@@ -232,6 +300,17 @@
           "highlight",
           "price",
           "list"
+        ]
+      },
+      "fr": {
+        "question": "Que signifie « Acheter seulement en promotion » ?",
+        "answer": "En cochant cette option à l’ajout d’un article ou à l’enregistrement d’un achat, la carte est mise en évidence dans la liste d’épicerie pour vous rappeler de ne le prendre qu’en promotion ou à meilleur prix que l’historique.",
+        "keywords": [
+          "promo",
+          "promotion",
+          "rabais",
+          "prix",
+          "liste"
         ]
       }
     },
@@ -263,6 +342,18 @@
           "typo",
           "name"
         ]
+      },
+      "fr": {
+        "question": "Comment corriger un nom erroné ou fusionner des articles en double ?",
+        "answer": "Touchez l’icône ✏️ à côté de l’article dans la liste ou les suggestions de recherche. Si vous écrivez le nom d’un produit qui existe déjà, l’application vous avertit qu’elle fusionnera automatiquement l’historique des prix et le stock.",
+        "keywords": [
+          "modifier",
+          "renommer",
+          "double",
+          "fusionner",
+          "corriger",
+          "nom"
+        ]
       }
     },
     {
@@ -270,7 +361,7 @@
       "category": "dados",
       "pt": {
         "question": "Como faço backup e restauro meus dados?",
-        "answer": "Na aba Despensa, no painel 'Backup & Restauração (JSON)', toque em 'Exportar JSON' para baixar um arquivo com seus itens e mercados cadastrados. Guarde esse arquivo num lugar seguro. Para restaurar, toque em 'Importar JSON' e escolha o arquivo: 'Mesclar' junta com os dados atuais sem sobrescrever itens mais novos; 'Substituir tudo' troca tudo pelo conteúdo do arquivo. O arquivo é validado inteiro antes de qualquer alteração, então um arquivo inválido não apaga seus dados. Backup e restauração são sempre grátis. Regra do limite gratuito (por mercado; Canadá 60): se o backup tiver mais itens que o limite, TODOS entram e ficam visíveis no catálogo/histórico e no backup, mas só o limite de itens fica ATIVO/usável na lista de uma vez. Os excedentes ficam visíveis, porém bloqueados para adicionar/usar na lista, até você arquivar ou excluir itens ativos para liberar vaga e ativar os que quiser — ou desbloquear, o que libera todos na hora. Em 'Mesclar', itens novos só entram nas vagas ativas livres. Backup da Lista de Compras também importa: mercados vão para a lista de mercados e o mesmo produto nas coleções vira um item só, com histórico de preços.",
+        "answer": "Na aba Despensa, no painel 'Backup & Restauração (JSON)', toque em 'Exportar JSON' para baixar um arquivo com seus itens e mercados cadastrados. Guarde esse arquivo num lugar seguro. Para restaurar, toque em 'Importar JSON' e escolha o arquivo: 'Mesclar' junta com os dados atuais sem sobrescrever itens mais novos; 'Substituir tudo' troca tudo pelo conteúdo do arquivo. O arquivo é validado inteiro antes de qualquer alteração, então um arquivo inválido não apaga seus dados. Backup e restauração são sempre grátis. Regra do limite gratuito (por mercado; Canadá 60): se o backup tiver mais itens que o limite, TODOS entram e ficam visíveis no catálogo/histórico e no backup, mas só o limite de itens fica ATIVO/usável na lista de uma vez. Os excedentes ficam visíveis, porém bloqueados para adicionar/usar na lista, até você arquivar ou excluir itens ativos para liberar vaga e ativar os que quiser — ou desbloquear, o que libera todos na hora. Em 'Mesclar', itens novos além das vagas ativas também entram, visíveis mas bloqueados — nada é descartado. O backup também leva idioma, mercado e os registros (em hash) de cupons já importados; a chave BYOK nunca vai no backup. Backup da Lista de Compras também importa: mercados vão para a lista de mercados e o mesmo produto nas coleções vira um item só, com histórico de preços.",
         "keywords": [
           "backup",
           "restaurar",
@@ -285,7 +376,7 @@
       },
       "en": {
         "question": "How do I back up and restore my data?",
-        "answer": "In the Pantry tab, under 'Backup & Restore (JSON)', tap 'Export JSON' to download a file with your items and saved stores. Keep that file somewhere safe. To restore, tap 'Import JSON' and pick the file: 'Merge' combines it with your current data without overwriting newer items; 'Replace everything' swaps everything for the file contents. The file is fully validated before anything changes, so an invalid file cannot erase your data. Backup and restore are always free. Free-limit rule (per market; Canada 60): if a backup has more items than the limit, EVERY item is restored and stays visible in the catalog/history and in backups, but only the limit of items stays ACTIVE/usable in the list at a time. Extras stay visible yet blocked from adding/using in the list until you archive or delete active items to free slots and activate the ones you want — or unlock, which frees them all instantly. With 'Merge', new items only enter free active slots.",
+        "answer": "In the Pantry tab, under 'Backup & Restore (JSON)', tap 'Export JSON' to download a file with your items and saved stores. Keep that file somewhere safe. To restore, tap 'Import JSON' and pick the file: 'Merge' combines it with your current data without overwriting newer items; 'Replace everything' swaps everything for the file contents. The file is fully validated before anything changes, so an invalid file cannot erase your data. Backup and restore are always free. Free-limit rule (per market; Canada 60): if a backup has more items than the limit, EVERY item is restored and stays visible in the catalog/history and in backups, but only the limit of items stays ACTIVE/usable in the list at a time. Extras stay visible yet blocked from adding/using in the list until you archive or delete active items to free slots and activate the ones you want — or unlock, which frees them all instantly. With 'Merge', new items beyond the free active slots are also kept, visible but blocked — nothing is discarded. The backup also carries language, market and hashed records of already-imported receipts; the BYOK key never travels in the backup.",
         "keywords": [
           "backup",
           "restore",
@@ -300,7 +391,7 @@
       },
       "fr": {
         "question": "Comment sauvegarder et restaurer mes données ?",
-        "answer": "Dans l’onglet Garde-manger, panneau « Sauvegarde et restauration (JSON) », touchez « Exporter JSON » pour télécharger un fichier avec vos articles et magasins. Pour restaurer, touchez « Importer JSON » : « Fusionner » combine avec vos données actuelles sans écraser les articles plus récents ; « Tout remplacer » échange tout par le contenu du fichier. Le fichier est entièrement validé avant tout changement : un fichier invalide n’efface rien. Sauvegarde et restauration sont toujours gratuites. Règle de la limite gratuite (par marché ; Canada 60) : si une sauvegarde contient plus d’articles que la limite, TOUS sont restaurés et restent visibles au catalogue/historique et dans la sauvegarde, mais seulement la limite d’articles reste ACTIVE/utilisable dans la liste à la fois. Les articles en trop restent visibles, mais bloqués pour l’ajout/l’utilisation dans la liste, jusqu’à ce que vous archiviez ou supprimiez des articles actifs pour libérer des places et activer ceux que vous voulez — ou débloquiez, ce qui les libère tous immédiatement. En « Fusionner », les nouveaux articles n’entrent que dans les places actives libres.",
+        "answer": "Dans l’onglet Garde-manger, panneau « Sauvegarde et restauration (JSON) », touchez « Exporter JSON » pour télécharger un fichier avec vos articles et magasins. Pour restaurer, touchez « Importer JSON » : « Fusionner » combine avec vos données actuelles sans écraser les articles plus récents ; « Tout remplacer » échange tout par le contenu du fichier. Le fichier est entièrement validé avant tout changement : un fichier invalide n’efface rien. Sauvegarde et restauration sont toujours gratuites. Règle de la limite gratuite (par marché ; Canada 60) : si une sauvegarde contient plus d’articles que la limite, TOUS sont restaurés et restent visibles au catalogue/historique et dans la sauvegarde, mais seulement la limite d’articles reste ACTIVE/utilisable dans la liste à la fois. Les articles en trop restent visibles, mais bloqués pour l’ajout/l’utilisation dans la liste, jusqu’à ce que vous archiviez ou supprimiez des articles actifs pour libérer des places et activer ceux que vous voulez — ou débloquiez, ce qui les libère tous immédiatement. En « Fusionner », les nouveaux articles au-delà des places actives libres sont aussi gardés, visibles mais bloqués — rien n’est écarté. La sauvegarde emporte aussi la langue, le marché et les registres (en hash) des reçus déjà importés ; la clé BYOK ne voyage jamais dans la sauvegarde.",
         "keywords": [
           "sauvegarde",
           "restaurer",
@@ -338,6 +429,17 @@
           "wrong item",
           "out of stock"
         ]
+      },
+      "fr": {
+        "question": "Comment supprimer un article du catalogue ?",
+        "answer": "Dans l’onglet Garde-manger (y compris le tiroir « Épuisés ») ou dans les suggestions de recherche, touchez le bouton supprimer (🗑️) de l’article et confirmez. Il sort de la liste, du panier et du garde-manger. L’enregistrement reste marqué comme supprimé pour ne pas revenir à partir d’anciennes sauvegardes.",
+        "keywords": [
+          "supprimer",
+          "effacer",
+          "catalogue",
+          "article errone",
+          "epuises"
+        ]
       }
     },
     {
@@ -345,7 +447,7 @@
       "category": "pagamento",
       "pt": {
         "question": "Como pago o desbloqueio no Brasil? E se eu me arrepender?",
-        "answer": "No Brasil, o desbloqueio é Pix, uma vez só, sem assinatura: você paga uma única vez e libera itens ilimitados, histórico/preços e a foto do recibo com IA (BYOK). A leitura de cupom NFC-e pelo QR Code continua grátis no plano básico. Se se arrepender, você tem 7 dias corridos a partir da compra para pedir o reembolso integral, conforme o art. 49 do Código de Defesa do Consumidor (CDC) para compras fora do estabelecimento; peça pelo canal da loja/suporte informando a data e o número do pedido. Com o reembolso, o desbloqueio é removido e voltam os limites do plano grátis, mas seus dados não são apagados.",
+        "answer": "No Brasil, o desbloqueio é Pix, uma vez só, sem assinatura: você paga uma única vez e libera itens ilimitados, histórico detalhado de preços e a foto do recibo com IA (BYOK). A leitura de cupom NFC-e pelo QR Code continua grátis no plano básico. Se se arrepender, você tem 7 dias corridos a partir da compra para pedir o reembolso integral, conforme o art. 49 do Código de Defesa do Consumidor (CDC) para compras fora do estabelecimento; peça pelo canal da loja/suporte informando a data e o número do pedido. Com o reembolso, o desbloqueio é removido e voltam os limites do plano grátis, mas seus dados não são apagados.",
         "keywords": [
           "pix",
           "pagamento",

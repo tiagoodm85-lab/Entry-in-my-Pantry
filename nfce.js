@@ -9,9 +9,10 @@
  * orientação manual/foto BYOK — nunca quebramos captcha nem coletamos em
  * massa: é o usuário consultando o próprio cupom, uma vez por compra.
  *
- * Privacidade: o CPF do consumidor, quando presente na página, é removido
- * antes do parsing e nunca é retornado nem salvo. A chave de acesso só é
- * usada para a consulta e como fingerprint anti-duplicidade local.
+ * Privacidade: o CPF do consumidor, quando presente na página (HTML, XML
+ * ou mascarado), é removido antes do parsing e nunca é retornado nem
+ * salvo. A chave de acesso só é usada para a consulta; o fingerprint
+ * anti-duplicidade local é um HASH da chave, nunca a chave em claro.
  *
  * Transporte: no Android (Capacitor) usa HTTP nativo (CapacitorHttp), sem
  * CORS e sem servidor nosso. Na web/Pages o fetch direto pode esbarrar em
@@ -192,11 +193,44 @@
       .replace(/\s+/g, " ").trim();
   }
 
-  /** Remove CPF (formatado ou rotulado) antes de qualquer parsing/salvamento. */
+  /**
+   * Remove CPF antes de qualquer parsing/salvamento: formatado, só
+   * dígitos rotulado, mascarado, em XML (<CPF>, <dest>) e atributos.
+   */
   function scrubCpf(html) {
     return String(html || "")
-      .replace(/\d{3}\.\d{3}\.\d{3}-\d{2}/g, "[cpf removido]")
-      .replace(/(CPF\s*(?:do\s+consumidor)?\s*:?\s*)\d{11}/gi, "$1[cpf removido]");
+      .replace(/<dest\b[^>]*>[\s\S]*?<\/dest>/gi, "<dest>[removido]</dest>")
+      .replace(/<(?:\w+:)?cpf\b[^>]*>[\s\S]*?<\/(?:\w+:)?cpf>/gi, "<CPF>[cpf removido]</CPF>")
+      .replace(/\bcpf\s*=\s*"[^"]*"/gi, 'cpf="[cpf removido]"')
+      .replace(/\bcpf\s*=\s*'[^']*'/gi, "cpf='[cpf removido]'")
+      .replace(/[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}/g, "[cpf removido]")
+      .replace(/\*{3,}[\d*.-]*\d[\d*.-]*/g, "[cpf removido]")
+      .replace(/\b\d{3}[.\s]\d{3}[.\s]\d{3}[-\s]\d{2}\b/g, "[cpf removido]")
+      .replace(/(CPF(?:\s+do\s+consumidor)?(?:\s|<[^>]*>|:)*)[\d.*-]{5,}/gi, "$1[cpf removido]")
+      .replace(/(consumidor(?:\s|<[^>]*>|:)*)\d{11}\b/gi, "$1[cpf removido]");
+  }
+
+  /** Hash determinístico (par cyrb53); mesmo algoritmo de backup/scanner. */
+  function hashString(str) {
+    var text = String(str || "");
+    function hash53(seed) {
+      var h1 = 0xdeadbeef ^ seed;
+      var h2 = 0x41c6ce57 ^ seed;
+      for (var i = 0; i < text.length; i++) {
+        var ch = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return ("0000000" + (h2 >>> 0).toString(16)).slice(-8)
+        + ("0000000" + (h1 >>> 0).toString(16)).slice(-8);
+    }
+    return hash53(0) + hash53(1);
+  }
+
+  function fingerprintForChave(chave) {
+    return "nfce:hash:v1:" + hashString("nfce:" + String(chave || "").replace(/\D/g, ""));
   }
 
   /** "1.234,56" | "3,49" | "3.49" -> Number; null se não for número. */
@@ -418,9 +452,8 @@
         origem: parsed.origem,
         itens: result.itens,
         mercadoDetectado: result.mercadoDetectado,
-        // Anti-duplicidade exata: mesma chave nunca importa duas vezes
-        // sem o usuário confirmar de novo.
-        fingerprint: "nfce:" + parsed.chave
+        // Anti-duplicidade exata; só o hash é guardado.
+        fingerprint: fingerprintForChave(parsed.chave)
       };
     });
   }
@@ -434,6 +467,8 @@
     parseConsultaHtml: parseConsultaHtml,
     parseBrNumber: parseBrNumber,
     scrubCpf: scrubCpf,
+    hashString: hashString,
+    fingerprintForChave: fingerprintForChave,
     fetchConsulta: fetchConsulta,
     consultarCupom: consultarCupom,
     isSupportedUf: isSupportedUf,

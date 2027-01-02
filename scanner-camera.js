@@ -329,6 +329,14 @@
    * @throws {Error} When API key is missing, network fails, or response cannot be parsed.
    */
   async function processReceiptImage(file, explicitApiKey) {
+    // Gate in the function itself (not only UI): BYOK photo scanner is
+    // the unlock extra. Fail closed if the paywall layer is missing.
+    const paywall = global.PantryPaywall;
+    if (!paywall || typeof paywall.isUnlocked !== "function" || !paywall.isUnlocked()) {
+      const locked = new Error("PAYWALL_LOCKED");
+      locked.code = "PAYWALL_LOCKED";
+      throw locked;
+    }
     const apiKey = String(explicitApiKey || getApiKey()).trim();
     if (!apiKey) {
       const error = new Error("BYOK_KEY_MISSING");
@@ -423,12 +431,14 @@
     });
 
     const stockByNorm = new Map();
-    safeStock.forEach((doc) => {
-      const key = normalizeName(doc.nomeNormalizado || doc.nome || doc.name);
-      if (key && !stockByNorm.has(key)) {
-        stockByNorm.set(key, doc);
-      }
-    });
+    safeStock.slice()
+      .sort((a, b) => Number(a && a.free_active === false) - Number(b && b.free_active === false))
+      .forEach((doc) => {
+        const key = normalizeName(doc.nomeNormalizado || doc.nome || doc.name);
+        if (key && !stockByNorm.has(key)) {
+          stockByNorm.set(key, doc);
+        }
+      });
 
     const matchedAwaitingKeys = new Set();
     const staging = [];
@@ -499,10 +509,12 @@
    */
   function buildReceiptImportPlan(reviewItems, catalogItems) {
     const catalogByNorm = new Map();
-    (Array.isArray(catalogItems) ? catalogItems : []).forEach((doc) => {
-      const key = normalizeName(doc && (doc.nomeNormalizado || doc.nome || doc.name));
-      if (key && !catalogByNorm.has(key)) catalogByNorm.set(key, doc);
-    });
+    (Array.isArray(catalogItems) ? catalogItems : []).slice()
+      .sort((a, b) => Number(a && a.free_active === false) - Number(b && b.free_active === false))
+      .forEach((doc) => {
+        const key = normalizeName(doc && (doc.nomeNormalizado || doc.nome || doc.name));
+        if (key && !catalogByNorm.has(key)) catalogByNorm.set(key, doc);
+      });
     const grouped = new Map();
     (Array.isArray(reviewItems) ? reviewItems : []).forEach((row) => {
       if (!row || row.removido || row.removed) return;
@@ -536,13 +548,32 @@
     });
   }
 
-  /** Stable fingerprint to warn/block importing the same receipt twice. */
+  /** Deterministic hash (cyrb53 pair), same as nfce.js / backup-restore.js. */
+  function hashString(str) {
+    const text = String(str || "");
+    const hash53 = (seed) => {
+      let h1 = 0xdeadbeef ^ seed;
+      let h2 = 0x41c6ce57 ^ seed;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+    };
+    return hash53(0) + hash53(1);
+  }
+
+  /** Stable hashed fingerprint to warn/block importing the same receipt twice. */
   function receiptFingerprint(payload) {
     const items = (payload && Array.isArray(payload.itens) ? payload.itens : [])
       .map((i) => [normalizeName(i.nome), Math.round(Number(i.quantidadeComprada) || 1),
         Number(i.precoUnitario) > 0 ? Number(i.precoUnitario).toFixed(2) : ""].join(":"))
       .sort().join("|");
-    return [normalizeName(payload && payload.mercadoDetectado), String((payload && payload.dataRecibo) || ""), items].join("#");
+    const plain = [normalizeName(payload && payload.mercadoDetectado), String((payload && payload.dataRecibo) || ""), items].join("#");
+    return "receipt:hash:v1:" + hashString(plain);
   }
 
 
@@ -562,6 +593,7 @@
     mergeReceiptWithCart,
     buildReceiptImportPlan,
     receiptFingerprint,
+    hashString,
     sanitizeReceiptPayload
   };
 })(window);

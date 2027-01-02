@@ -143,8 +143,13 @@ const isItemUsable = (item) => Boolean(item && !item.is_deleted
 const activeCatalogItems = () => catalogItems().filter((it) => isItemUsable(it));
 const blockedCatalogItems = () => (isUnlocked() ? []
   : catalogItems().filter((it) => !it.is_deleted && it.free_active === false));
-const activeCount = () => activeCatalogItems().length;
-const blockedCount = () => blockedCatalogItems().length;
+// The 60 limit counts distinct NORMALIZED NAMES, never ids.
+const activeCount = () => (pw() && pw().countActiveItems
+  ? pw().countActiveItems(catalogItems(), isUnlocked())
+  : activeCatalogItems().length);
+const blockedCount = () => (pw() && pw().countBlockedItems
+  ? pw().countBlockedItems(catalogItems(), isUnlocked())
+  : blockedCatalogItems().length);
 let currentOfferStage = null;
 
 const setPaywallStatus = (msg, isError = false) => {
@@ -181,7 +186,11 @@ const renderPaywallTexts = () => {
     marketNote.classList.toggle('hidden', !noteKey);
   }
   const unlockBtn = document.getElementById('paywallUnlockBtn');
-  if (unlockBtn) unlockBtn.textContent = tr('paywall_unlock_btn', { price });
+  if (unlockBtn) {
+    unlockBtn.textContent = pw().BillingService.isSimulation()
+      ? tr('paywall_unlock_btn_sim')
+      : tr('paywall_unlock_btn', { price });
+  }
   const simNote = document.getElementById('paywallSimulationNote');
   if (simNote) simNote.classList.toggle('hidden', !pw().BillingService.isSimulation());
   const scanBtn = document.getElementById('scanReceiptBtn');
@@ -212,8 +221,10 @@ const maybeShowPaywallOffer = () => {
   }
   const text = document.getElementById('paywallOfferText');
   if (text) {
+    const isBr = window.I18N && window.I18N.isBrazilMarket && window.I18N.isBrazilMarket();
     const key = stage === 'limit' ? 'paywall_offer_limit'
-      : stage === 'warn80' ? 'paywall_offer_warn80' : 'paywall_offer_first';
+      : stage === 'warn80' ? 'paywall_offer_warn80'
+      : (isBr ? 'paywall_offer_first_br' : 'paywall_offer_first');
     text.textContent = tr(key, { count: activeCount(), limit: freeLimit() });
   }
   banner.classList.remove('hidden');
@@ -231,11 +242,23 @@ const guardNewCatalogItem = (existing) => {
   return false;
 };
 
+/** All catalog copies of the same product (normalized name, any id). */
+const duplicateGroupOf = (item) => {
+  if (!item) return [];
+  const key = stripAccents(item.nome || item.name || '');
+  return catalogItems().filter((it) => !it.is_deleted
+    && stripAccents(it.nome || it.name || '') === key);
+};
+
 /** Blocked extras stay visible; using one needs a free slot or unlock. */
 const ensureItemUsable = async (item) => {
   if (!item || isItemUsable(item)) return true;
-  if (pw() && pw().canAddNewCatalogItem(activeCount(), false)) {
-    await upsertItem({ id: item.id, free_active: true, free_archived: false });
+  const group = duplicateGroupOf(item);
+  if (group.some((it) => isItemUsable(it))
+      || (pw() && pw().canAddNewCatalogItem(activeCount(), false))) {
+    for (const copy of (group.length ? group : [item])) {
+      await upsertItem({ id: copy.id, free_active: true, free_archived: false });
+    }
     await reloadAppData();
     return true;
   }
@@ -249,6 +272,11 @@ const ensureItemUsable = async (item) => {
 const archiveCatalogItem = async (item) => {
   if (!item || !item.id) return;
   await runOnce(`archive:${item.id}`, async () => {
+    const group = duplicateGroupOf(item);
+    for (const copy of (group.length ? group : [item])) {
+      if (copy.id === item.id) continue;
+      await upsertItem({ id: copy.id, free_active: false, free_archived: true });
+    }
     await upsertItem({
       id: item.id,
       free_active: false,
@@ -266,13 +294,17 @@ const archiveCatalogItem = async (item) => {
 /** Activate a blocked item into a free slot chosen by the user. */
 const activateCatalogItem = async (item) => {
   if (!item || !item.id) return;
-  if (!isUnlocked() && pw() && !pw().canAddNewCatalogItem(activeCount(), false)) {
+  const group = duplicateGroupOf(item);
+  const alreadyCounted = group.some((it) => isItemUsable(it));
+  if (!isUnlocked() && !alreadyCounted && pw() && !pw().canAddNewCatalogItem(activeCount(), false)) {
     alert(tr('item_blocked_alert', { name: capitalize(normalizeStr(item.nome || item.name)) }));
     openPaywall();
     return;
   }
   await runOnce(`activate:${item.id}`, async () => {
-    await upsertItem({ id: item.id, free_active: true, free_archived: false });
+    for (const copy of (group.length ? group : [item])) {
+      await upsertItem({ id: copy.id, free_active: true, free_archived: false });
+    }
     await reloadAppData();
     handleSearchInput();
   });
@@ -441,6 +473,19 @@ const money = (v) => (window.I18N && window.I18N.formatMoney ? window.I18N.forma
 const buildPriceSummaryHTML = (product) => {
   if (!product) return escapeHtml(tr('no_price_history'));
 
+  // Detailed price history (best promo/normal, store, date) is the unlock
+  // benefit as sold. Free keeps only the last price; stored history data
+  // is never deleted and stays in backups.
+  if (!isUnlocked()) {
+    const hasHistory = Boolean(product.melhorPrecoPromo || product.melhorPrecoNormal
+      || product.melhorPreco || product.ultimoPreco);
+    if (!hasHistory) return escapeHtml(tr('no_price_registered'));
+    const last = product.ultimoPreco
+      ? `🕒 <strong>${escapeHtml(tr('price_last_label'))}</strong> ${escapeHtml(money(product.ultimoPreco))}<br>`
+      : '';
+    return last + escapeHtml(tr('price_history_locked'));
+  }
+
   const parts = [];
 
   if (product.melhorPrecoPromo && product.melhorPrecoPromo !== Infinity) {
@@ -547,6 +592,84 @@ const setBackupStatus = (message, isError = false) => {
   backupStatusText.style.color = isError ? '#b91c1c' : '#0f766e';
 };
 
+/**
+ * Fallback import validation (only used if backup-restore.js failed to
+ * load): the WHOLE file is validated before anything is written, with
+ * the same limits as the main path. Never import unvalidated entries.
+ */
+const validateFallbackBackup = (parsed, fileSize) => {
+  const invalid = () => { throw new Error(tr('backup_invalid_file')); };
+  if (typeof fileSize === 'number' && fileSize > 10 * 1024 * 1024) invalid();
+  const payload = Array.isArray(parsed) ? { items: parsed } : parsed;
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.items)) invalid();
+  const knownApps = ['tio_do_estoque', 'entry-in-my-pantry', 'entry_in_my_pantry', 'compra-e-despensa'];
+  const declaredApp = payload.app !== undefined ? payload.app : payload.appId;
+  if (declaredApp !== undefined && !knownApps.includes(declaredApp)) invalid();
+  if (payload.items.length > 10000) invalid();
+  const numericFields = ['current_qty', 'min_qty', 'quantidadeAtual', 'quantidadeMinima',
+    'last_unit_price', 'precoPago', 'precoCarrinho', 'ultimoPreco', 'ultimoPrecoUnitario',
+    'melhorPreco', 'melhorPrecoPromo', 'melhorPrecoNormal', 'melhorUnitPromo', 'melhorUnitNormal'];
+  const seenIds = new Set();
+  const items = payload.items.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) invalid();
+    const name = typeof entry.name === 'string' ? entry.name : entry.nome;
+    if (typeof name !== 'string' || !name.trim() || name.length > 200) invalid();
+    if (entry.id !== undefined
+        && (typeof entry.id !== 'string' || !entry.id.trim() || entry.id.length > 200)) invalid();
+    if (entry.id) {
+      if (seenIds.has(entry.id)) invalid();
+      seenIds.add(entry.id);
+    }
+    if (entry.list_status !== undefined
+        && !['inactive', 'pending', 'in_cart', 'awaiting_storage'].includes(entry.list_status)) invalid();
+    numericFields.forEach((field) => {
+      const v = entry[field];
+      if (v !== undefined && v !== null
+          && (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e9)) invalid();
+    });
+    ['is_deleted', 'is_promo', 'soNaPromo', 'free_active', 'free_archived'].forEach((field) => {
+      if (entry[field] !== undefined && typeof entry[field] !== 'boolean') invalid();
+    });
+    Object.keys(entry).forEach((key) => {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') invalid();
+      if (typeof entry[key] === 'string' && entry[key].length > 5000) invalid();
+    });
+    return {
+      ...entry,
+      name: normalizeStr(name),
+      normalized_name: stripAccents(name),
+      current_qty: Number(entry.current_qty ?? entry.quantidadeAtual ?? 0),
+      min_qty: Number(entry.min_qty ?? entry.quantidadeMinima ?? 0),
+      list_status: entry.list_status || 'inactive',
+      last_unit_price: Number(entry.last_unit_price ?? entry.precoPago ?? 0),
+      is_deleted: Boolean(entry.is_deleted)
+    };
+  });
+  let markets = [];
+  if (payload.markets !== undefined) {
+    if (!Array.isArray(payload.markets) || payload.markets.length > 1000) invalid();
+    markets = payload.markets.map((m) => {
+      const name = typeof m === 'string' ? m.trim() : '';
+      if (!name || name.length > 100) invalid();
+      return name;
+    });
+  }
+  const preferences = {};
+  if (payload.preferences !== undefined) {
+    if (!payload.preferences || typeof payload.preferences !== 'object'
+        || Array.isArray(payload.preferences)) invalid();
+    if (payload.preferences.language !== undefined) {
+      if (!['pt', 'en', 'fr'].includes(payload.preferences.language)) invalid();
+      preferences.language = payload.preferences.language;
+    }
+    if (payload.preferences.market !== undefined) {
+      if (!['br', 'ca', 'us', 'qc'].includes(payload.preferences.market)) invalid();
+      preferences.market = payload.preferences.market;
+    }
+  }
+  return { items, markets, preferences };
+};
+
 if (exportBackupBtn) {
   exportBackupBtn.addEventListener('click', async () => {
     exportBackupBtn.disabled = true;
@@ -566,7 +689,12 @@ if (exportBackupBtn) {
           version: '1.2',
           exported_at: new Date().toISOString(),
           items: allItems,
-          markets: getStoredMarkets()
+          markets: getStoredMarkets(),
+          preferences: {
+            language: window.I18N && window.I18N.getLanguage ? window.I18N.getLanguage() : undefined,
+            market: window.I18N && window.I18N.getMarket ? window.I18N.getMarket() : undefined
+          },
+          importedReceiptFingerprints: getImportedReceiptFingerprints()
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -616,33 +744,46 @@ if (importBackupBtn && importBackupFileInput) {
       if (typeof parseAndValidateBackupFile === 'function' && typeof restorePortableBackupPayload === 'function') {
         const parsed = await parseAndValidateBackupFile(file);
         const result = await restorePortableBackupPayload(parsed, mode);
+        if (result.preferences && window.I18N) {
+          if (result.preferences.market) window.I18N.setMarket(result.preferences.market);
+          if (result.preferences.language) window.I18N.setLang(result.preferences.language);
+        }
         setBackupStatus(tr('backup_restored_status', { count: result.restoredCount, skipped: result.skippedCount || 0, mode: tr(mode === 'replace' ? 'backup_mode_replace_short' : 'backup_mode_merge_short') })
-          + (result.skippedByLimit ? tr('backup_limit_skipped', { count: result.skippedByLimit, limit: freeLimit() }) : '')
+          + (result.blockedByLimit ? tr('backup_limit_blocked', { count: result.blockedByLimit, limit: freeLimit() }) : '')
           + (result.blockedCount ? tr('backup_active_blocked_status', { active: result.activeCount, blocked: result.blockedCount, limit: freeLimit() }) : ''));
       } else {
+        // Fallback (backup module missing): validate everything first,
+        // then apply through the same transactional path and free-limit
+        // assignment. Nothing unvalidated ever reaches the database.
         const text = await file.text();
-        const parsed = JSON.parse(text);
-        const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
-        if (!items) {
-          throw new Error(tr('backup_invalid_file'));
-        }
-
+        const validated = validateFallbackBackup(JSON.parse(text), file.size);
         await openDatabase();
-        let importedCount = 0;
-        for (const entry of items) {
-          if (!entry || (!entry.name && !entry.nome)) continue;
-          await upsertItem({
-            ...entry,
-            name: normalizeStr(entry.name || entry.nome),
-            is_deleted: Boolean(entry.is_deleted)
-          });
-          importedCount += 1;
+        let itemsToApply = validated.items;
+        if (mode === 'merge' && typeof getAllItems === 'function' && pw()) {
+          const existing = await getAllItems();
+          const combined = pw().assignFreeActive(
+            [...existing, ...validated.items], isUnlocked(), freeLimit());
+          itemsToApply = combined.slice(existing.length);
+        } else if (pw()) {
+          itemsToApply = pw().assignFreeActive(validated.items, isUnlocked(), freeLimit());
         }
-
-        if (Array.isArray(parsed?.markets)) {
-          parsed.markets.forEach((m) => saveStoredMarket(m));
+        let importedCount;
+        if (typeof applyBackupItems === 'function') {
+          importedCount = (await applyBackupItems(itemsToApply, mode)).appliedCount;
+        } else if (mode === 'replace') {
+          throw new Error(tr('backup_invalid_file'));
+        } else {
+          importedCount = 0;
+          for (const entry of itemsToApply) {
+            await upsertItem(entry);
+            importedCount += 1;
+          }
         }
-
+        validated.markets.forEach((m) => saveStoredMarket(m));
+        if (window.I18N) {
+          if (validated.preferences.market) window.I18N.setMarket(validated.preferences.market);
+          if (validated.preferences.language) window.I18N.setLang(validated.preferences.language);
+        }
         setBackupStatus(tr('backup_restored_status', { count: importedCount, skipped: 0, mode: tr(mode === 'replace' ? 'backup_mode_replace_short' : 'backup_mode_merge_short') }));
       }
 
@@ -663,12 +804,11 @@ if (importBackupBtn && importBackupFileInput) {
 const findCatalogItemByName = (normName) => {
   const targetNoAccents = stripAccents(normName);
   if (!targetNoAccents) return undefined;
-  for (const [key, item] of catalogCache.entries()) {
-    if (stripAccents(key) === targetNoAccents) {
-      return item;
-    }
-  }
-  return undefined;
+  const matches = catalogItems().filter((item) => !item.is_deleted
+    && stripAccents(item.nome || item.name || '') === targetNoAccents);
+  matches.sort((a, b) => (Number(!isItemUsable(a)) - Number(!isItemUsable(b)))
+    || (Number(b.current_qty || 0) - Number(a.current_qty || 0)));
+  return matches[0];
 };
 
 const isAlreadyInShoppingList = (normName) => {
@@ -1169,7 +1309,8 @@ const reloadAppData = async () => {
         timestamp: item.updated_at || Date.now()
       };
 
-      catalogCache.set(normName, enriched);
+      // Keyed by id, not name: duplicates stay visible.
+      catalogCache.set(item.id || normName, enriched);
 
       // Blocked extras stay in catalog/history (search + blocked section)
       // but never enter the usable shopping list/cart or pantry stock UI.
@@ -1233,9 +1374,10 @@ const handleSearchInput = () => {
   if (clearSearchBtn) clearSearchBtn.classList.remove('hidden');
 
   const matches = [];
-  catalogCache.forEach((prod, key) => {
-    const keyNoAccents = stripAccents(key);
-    if (keyNoAccents.includes(queryNoAccents) && !dismissedSuggestionNames.has(keyNoAccents)) {
+  catalogCache.forEach((prod) => {
+    const keyNoAccents = stripAccents(prod.nome || prod.name || '');
+    if (!prod.is_deleted && keyNoAccents.includes(queryNoAccents)
+        && !dismissedSuggestionNames.has(keyNoAccents)) {
       matches.push(prod);
     }
   });
@@ -1302,14 +1444,7 @@ const handleSearchInput = () => {
     }
   }
 
-  let exactExists = catalogCache.has(query);
-  if (!exactExists) {
-    catalogCache.forEach((_, key) => {
-      if (stripAccents(key) === queryNoAccents) {
-        exactExists = true;
-      }
-    });
-  }
+  let exactExists = Boolean(findCatalogItemByName(query));
 
   if (newItemAction && addNewButton) {
     if (!exactExists) {
@@ -1412,7 +1547,7 @@ const renderShoppingAndCart = () => {
 
   currentPendingDocs.forEach((item) => {
     const normName = normalizeStr(item.nome);
-    const prod = catalogCache.get(normName);
+    const prod = catalogItems().find((it) => it.id === item.id) || item;
     const isPromoOnly = prod?.soNaPromo === true;
 
     const li = document.createElement('li');
@@ -1524,18 +1659,41 @@ const renderShoppingAndCart = () => {
 const IMPORTED_RECEIPTS_KEY = 'tio_do_estoque_imported_receipts';
 let receiptReviewState = null; // { items, mercado, fingerprint, imported }
 
+/** Fingerprints are stored hashed only; old clear entries migrate on read. */
+const normalizeReceiptFingerprint = (fingerprint) => {
+  const value = String(fingerprint || '').trim();
+  if (!value) return '';
+  const clearNfce = value.match(/^nfce:(\d{44})$/);
+  if (clearNfce && window.NfceReader && window.NfceReader.fingerprintForChave) {
+    return window.NfceReader.fingerprintForChave(clearNfce[1]);
+  }
+  if (/^(nfce|receipt):hash:v1:[0-9a-f]{16,}$/i.test(value)) return value.toLowerCase();
+  if (window.ScannerCamera && window.ScannerCamera.hashString) {
+    return 'receipt:hash:v1:' + window.ScannerCamera.hashString(value);
+  }
+  return value;
+};
+
 const getImportedReceiptFingerprints = () => {
   try {
     const parsed = JSON.parse(localStorage.getItem(IMPORTED_RECEIPTS_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const normalized = Array.from(new Set(
+      parsed.map(normalizeReceiptFingerprint).filter(Boolean)));
+    if (JSON.stringify(normalized) !== JSON.stringify(parsed)) {
+      try { localStorage.setItem(IMPORTED_RECEIPTS_KEY, JSON.stringify(normalized.slice(-50))); }
+      catch (_e) { /* best effort migration */ }
+    }
+    return normalized;
   } catch (_e) { return []; }
 };
 
 const rememberImportedReceipt = (fingerprint) => {
-  if (!fingerprint) return;
+  const normalized = normalizeReceiptFingerprint(fingerprint);
+  if (!normalized) return;
   try {
-    const list = getImportedReceiptFingerprints().filter((f) => f !== fingerprint);
-    list.push(fingerprint);
+    const list = getImportedReceiptFingerprints().filter((f) => f !== normalized);
+    list.push(normalized);
     localStorage.setItem(IMPORTED_RECEIPTS_KEY, JSON.stringify(list.slice(-50)));
   } catch (_e) { /* best effort */ }
 };
@@ -1674,7 +1832,8 @@ const renderReceiptReviewPanel = (containerEl, onDone) => {
       return;
     }
     const fingerprint = receiptReviewState.fingerprint;
-    if (fingerprint && getImportedReceiptFingerprints().includes(fingerprint)
+    if (fingerprint && getImportedReceiptFingerprints()
+        .includes(normalizeReceiptFingerprint(fingerprint))
         && !window.confirm(tr('receipt_import_dup'))) {
       return;
     }
@@ -1767,7 +1926,7 @@ const consultNfce = async (input) => {
     receiptReviewState = {
       items: staging,
       mercado: result.mercadoDetectado || '',
-      fingerprint: result.fingerprint, // 'nfce:<chave>' anti-duplicidade
+      fingerprint: result.fingerprint, // hashed NFC-e fingerprint, never the clear key
       imported: false
     };
     const reviewBox = document.getElementById('nfceReviewBox');
@@ -2162,7 +2321,8 @@ if (editNameForm) {
     }
 
     try {
-      const oldProd = findCatalogItemByName(oldNorm);
+      const oldProd = catalogItems().find((it) => it.id === editListDocIdInput.value)
+        || findCatalogItemByName(oldNorm);
       const targetProd = findCatalogItemByName(newNorm);
 
       if (oldProd && targetProd && oldProd.id !== targetProd.id) {
@@ -2286,7 +2446,8 @@ if (modalMeasureQty) modalMeasureQty.addEventListener('input', updateUnitPreview
 const openBuyModal = async (itemId, normName) => {
   await loadMarketsDropdown();
 
-  const prod = catalogCache.get(normName);
+  const prod = catalogItems().find((it) => it.id === itemId)
+    || findCatalogItemByName(normName);
 
   modalItemId.value = itemId;
   modalItemName.value = normName;
