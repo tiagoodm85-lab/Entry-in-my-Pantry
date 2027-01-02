@@ -354,9 +354,9 @@ const item = (over = {}) => ({
     // Paywall display price follows the market.
     const pctx = makeContext({ lang: "en-US" });
     load(pctx, "i18n.js"); load(pctx, "paywall.js");
-    assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "US$ 4.99");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "US$ 9.99");
     assert.strictEqual(pctx.PantryPaywall.getPriceLabel("en"), "CA$ 4.99");
-    assert.strictEqual(pctx.PantryPaywall.BillingService.priceLabel, "US$ 4.99");
+    assert.strictEqual(pctx.PantryPaywall.BillingService.priceLabel, "US$ 9.99");
     // Scanner prompt covers US receipts (sales tax/deposits) and name language.
     const scannerSrc = read("scanner-camera.js");
     assert.ok(scannerSrc.includes("sales tax"), "US sales tax excluded");
@@ -519,8 +519,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v10; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v10"));
+  await test("sw cache bumped to v11; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v11"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
