@@ -948,12 +948,98 @@ const deleteCatalogItem = async (item) => {
   if (!window.confirm(tr('delete_item_confirm', { name: displayName }))) return;
   await runOnce(`delete:${item.id}`, async () => {
     try {
-      await deleteItemLogical(item.id);
+      // Definitive catalog/history deletion: tombstone EVERY copy of the
+      // same normalized name so duplicates cannot keep it alive or count
+      // against the free active limit (deleting an active frees its slot).
+      const group = duplicateGroupOf(item);
+      for (const copy of (group.length ? group : [item])) {
+        await deleteItemLogical(copy.id);
+      }
       await reloadAppData();
       handleSearchInput();
     } catch (error) {
       console.error('Erro ao excluir item do catálogo:', error);
       alert(tr('delete_item_err'));
+    }
+  });
+};
+
+/** Last purchase snapshot usable for one-tap rebuy, or null. */
+const lastPurchaseOf = (item) => {
+  if (!item) return null;
+  const price = Number(item.ultimoPreco);
+  const measure = Number(item.ultimaMedidaQtd);
+  if (!(price > 0) || !(measure > 0)) return null;
+  return {
+    price,
+    market: (item.ultimoMercado || '').trim(),
+    measure,
+    unit: item.ultimaMedidaUnidade || 'un',
+    isPromo: Boolean(item.ultimaCompraEmPromo)
+  };
+};
+
+/**
+ * Recurring quick buy (decision 2027-01-02): an item bought before goes
+ * straight to the cart with the last price/market/measure, no form. If
+ * price or market changed, the user edits via undo + "Comprei!" (modal
+ * opens pre-filled) or at checkout. No history -> pre-filled modal.
+ */
+const quickBuyItem = async (item) => {
+  if (!item || !item.id) return;
+  const normName = normalizeStr(item.nome || item.name);
+  const last = lastPurchaseOf(item);
+  if (!last) { openBuyModal(item.id, normName); return; }
+  if (!(await ensureItemUsable(item))) return;
+  await runOnce(`quickbuy:${item.id}`, async () => {
+    try {
+      const { unitPrice, baseLabel } = calculateNormalizedUnit(last.price, last.measure, last.unit);
+      await upsertItem({
+        ...item,
+        id: item.id,
+        name: normName,
+        free_active: true,
+        is_deleted: false,
+        list_status: 'in_cart',
+        cartUndoSnapshot: {
+          ultimoPreco: item.ultimoPreco ?? null,
+          ultimoPrecoUnitario: item.ultimoPrecoUnitario ?? null,
+          ultimoMercado: item.ultimoMercado ?? '',
+          dataUltimaCompra: item.dataUltimaCompra ?? null,
+          ultimaCompraEmPromo: Boolean(item.ultimaCompraEmPromo),
+          last_unit_price: Number(item.last_unit_price) || 0,
+          price_unit_ref: item.price_unit_ref || 'un',
+          baseLabel: item.baseLabel || item.price_unit_ref || 'un',
+          ultimaMedidaQtd: item.ultimaMedidaQtd ?? null,
+          ultimaMedidaUnidade: item.ultimaMedidaUnidade || 'un',
+          melhorPrecoPromo: item.melhorPrecoPromo ?? null,
+          melhorUnitPromo: item.melhorUnitPromo ?? null,
+          melhorMercadoPromo: item.melhorMercadoPromo ?? '',
+          melhorPrecoNormal: item.melhorPrecoNormal ?? null,
+          melhorUnitNormal: item.melhorUnitNormal ?? null,
+          melhorMercadoNormal: item.melhorMercadoNormal ?? '',
+          soNaPromo: Boolean(item.soNaPromo),
+          is_promo: Boolean(item.is_promo)
+        },
+        precoCarrinho: last.price,
+        mercadoCarrinho: last.market,
+        last_unit_price: unitPrice,
+        price_unit_ref: baseLabel,
+        ultimoPreco: last.price,
+        ultimoPrecoUnitario: unitPrice,
+        ultimoMercado: last.market,
+        ultimaCompraEmPromo: last.isPromo,
+        dataUltimaCompra: Date.now(),
+        ultimaMedidaQtd: last.measure,
+        ultimaMedidaUnidade: last.unit,
+        baseLabel,
+        is_promo: last.isPromo
+      });
+      await reloadAppData();
+      handleSearchInput();
+    } catch (error) {
+      console.error('Erro na compra rápida:', error);
+      alert(tr('err_purchase_save'));
     }
   });
 };
@@ -990,6 +1076,7 @@ const createActivePantryCard = (item) => {
           ${escapeHtml(alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn'))}
         </button>
         ${isUnlocked() ? '' : `<button type="button" class="secondary-btn pantry-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`}
+        ${lastPurchaseOf(item) ? `<button type="button" class="suggestion-add-btn pantry-quickbuy-btn" title="${escapeHtml(tr('buy_again_title'))}">${escapeHtml(tr('buy_again_btn'))}</button>` : ''}
         <button type="button" class="secondary-btn pantry-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">${escapeHtml(tr('delete_item_btn'))}</button>
       </div>
     </div>
@@ -1043,6 +1130,8 @@ const createActivePantryCard = (item) => {
   if (deleteBtn) {
     deleteBtn.addEventListener('click', () => deleteCatalogItem(item));
   }
+  const quickBtn = li.querySelector('.pantry-quickbuy-btn');
+  if (quickBtn) quickBtn.addEventListener('click', () => quickBuyItem(item));
 
   return li;
 };
@@ -1066,6 +1155,7 @@ const createZeroStockCard = (item) => {
           ${escapeHtml(alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn'))}
         </button>
         ${isUnlocked() ? '' : `<button type="button" class="secondary-btn pantry-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`}
+        ${lastPurchaseOf(item) ? `<button type="button" class="suggestion-add-btn pantry-quickbuy-btn" title="${escapeHtml(tr('buy_again_title'))}">${escapeHtml(tr('buy_again_btn'))}</button>` : ''}
         <button type="button" class="secondary-btn pantry-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">${escapeHtml(tr('delete_item_btn'))}</button>
       </div>
     </div>
@@ -1089,6 +1179,8 @@ const createZeroStockCard = (item) => {
   if (deleteBtn) {
     deleteBtn.addEventListener('click', () => deleteCatalogItem(item));
   }
+  const quickBtn = li.querySelector('.pantry-quickbuy-btn');
+  if (quickBtn) quickBtn.addEventListener('click', () => quickBuyItem(item));
 
   return li;
 };
@@ -1409,6 +1501,7 @@ const handleSearchInput = () => {
             ${isUnlocked() ? '' : (blocked
               ? `<button type="button" class="suggestion-activate-btn" title="${escapeHtml(tr('activate_item_title'))}">${escapeHtml(tr('activate_item_btn'))}</button>`
               : `<button type="button" class="suggestion-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`)}
+            ${lastPurchaseOf(prod) && !blocked ? `<button type="button" class="suggestion-add-btn suggestion-quickbuy-btn" title="${escapeHtml(tr('buy_again_title'))}">${escapeHtml(tr('buy_again_btn'))}</button>` : ''}
             <button type="button" class="suggestion-add-btn" ${alreadyInList || blocked ? 'disabled' : ''}>
               ${escapeHtml(blocked ? tr('blocked_item_action') : (alreadyInList ? tr('in_list_short') : tr('add_to_list_btn')))}
             </button>
@@ -1432,6 +1525,8 @@ const handleSearchInput = () => {
         if (activateBtn) activateBtn.addEventListener('click', () => activateCatalogItem(prod));
         const archiveBtn = div.querySelector('.suggestion-archive-btn');
         if (archiveBtn) archiveBtn.addEventListener('click', () => archiveCatalogItem(prod));
+        const quickBtn = div.querySelector('.suggestion-quickbuy-btn');
+        if (quickBtn) quickBtn.addEventListener('click', () => quickBuyItem(prod));
         const addBtn = div.querySelector('.suggestion-add-btn');
         if (!alreadyInList && !blocked) {
           addBtn.addEventListener('click', () => addItemToShoppingList(normName));
@@ -1561,11 +1656,14 @@ const renderShoppingAndCart = () => {
         </div>
         <div class="item-row-actions">
           <button type="button" class="edit-item-btn" title="${escapeHtml(tr('edit_name_short_title'))}" aria-label="${escapeHtml(tr('edit_name_short_title'))}">✏️</button>
+          <button type="button" class="delete-catalog-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(item.nome) }))}">🗑️</button>
           <button type="button" class="delete-item-btn" title="${escapeHtml(tr('remove_from_list_title'))}" aria-label="${escapeHtml(tr('remove_from_list_title'))}">✕</button>
         </div>
       </div>
       <div class="price-hint">${buildPriceSummaryHTML(prod)}</div>
-      <button type="button" class="buy-button">${escapeHtml(tr('buy_btn'))}</button>
+      ${lastPurchaseOf(prod) ? `<button type="button" class="buy-button quick-buy-button" title="${escapeHtml(tr('buy_again_title'))}">${escapeHtml(tr('buy_again_btn'))}</button>
+      <button type="button" class="secondary-btn edit-buy-button">${escapeHtml(tr('buy_edit_btn'))}</button>`
+        : `<button type="button" class="buy-button">${escapeHtml(tr('buy_btn'))}</button>`}
     `;
 
     li.querySelector('.edit-item-btn').addEventListener('click', () => {
@@ -1578,9 +1676,14 @@ const renderShoppingAndCart = () => {
       await reloadAppData();
     });
 
-    li.querySelector('.buy-button').addEventListener('click', () => {
-      openBuyModal(item.id, normName);
-    });
+    li.querySelector('.delete-catalog-btn').addEventListener('click', () => deleteCatalogItem(prod));
+    const quickBuyBtn = li.querySelector('.quick-buy-button');
+    if (quickBuyBtn) {
+      quickBuyBtn.addEventListener('click', () => quickBuyItem(prod));
+      li.querySelector('.edit-buy-button').addEventListener('click', () => openBuyModal(item.id, normName));
+    } else {
+      li.querySelector('.buy-button').addEventListener('click', () => openBuyModal(item.id, normName));
+    }
 
     shoppingListUI.appendChild(li);
   });
@@ -2452,10 +2555,13 @@ const openBuyModal = async (itemId, normName) => {
   modalItemId.value = itemId;
   modalItemName.value = normName;
   modalProductTitle.textContent = tr('modal_buy_title', { name: capitalize(normName) });
-  modalPriceInput.value = '';
+  // Recurring item: pre-fill last price/promo so confirming is one tap;
+  // the user only edits if price or market changed.
+  const last = lastPurchaseOf(prod);
+  modalPriceInput.value = last ? String(last.price) : '';
   modalNewMarketInput.value = '';
   modalNewMarketInput.classList.add('hidden');
-  modalIsPromo.checked = false;
+  modalIsPromo.checked = last ? last.isPromo : false;
   modalSoNaPromo.checked = prod?.soNaPromo || false;
 
   // Why: Leave measure empty for new items without history so users explicitly confirm size/weight.

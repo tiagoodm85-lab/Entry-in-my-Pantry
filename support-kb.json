@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "appName": "Entry in my Pantry",
   "faqs": [
     {
@@ -33,7 +33,7 @@
       },
       "fr": {
         "question": "Mes données restent-elles enregistrées si je ferme l’application ou si je suis hors ligne ?",
-        "answer": "Oui. L’application est hors ligne d’abord : tout reste enregistré localement dans IndexedDB (la base de données interne du navigateur) sur votre appareil, sans nuage ni connexion Internet. Les seules exceptions sont celles que vous déclenchez : la consultation officielle NFC-e au marché du Brésil et la photo de facture avec votre propre clé (BYOK), qui fait partie du déblocage.",
+        "answer": "Oui. L’application est hors ligne d’abord : tout reste enregistré localement dans IndexedDB (la base de données interne du navigateur) sur votre appareil, sans nuage ni connexion Internet. La seule exception est celle que vous déclenchez : la photo de facture avec votre propre clé (BYOK), qui fait partie du déblocage.",
         "keywords": [
           "hors ligne",
           "internet",
@@ -88,14 +88,17 @@
           "portail fiscal",
           "sans cle"
         ]
-      }
+      },
+      "markets": [
+        "br"
+      ]
     },
     {
       "id": "byok-receipt-scanner",
       "category": "scanner",
       "pt": {
         "question": "O scanner por foto com IA (BYOK) é o extra do desbloqueio?",
-        "answer": "Sim: a foto do recibo com IA é o extra do desbloqueio único. BYOK (Bring Your Own Key — sua própria chave de API) significa usar sua chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra; a chave fica só no seu aparelho. Importante: no Brasil, a leitura do cupom NFC-e pelo QR Code é GRÁTIS no plano básico, sem chave nenhuma — você não paga por ela. O desbloqueio libera itens ilimitados, histórico detalhado de preços e essa foto com IA.",
+        "answer": "Sim: a foto do recibo com IA é o extra do desbloqueio único. BYOK (Bring Your Own Key — sua própria chave de API) significa usar sua chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra; a chave fica só no seu aparelho. O desbloqueio libera itens ilimitados, histórico detalhado de preços e essa foto com IA.",
         "keywords": [
           "scanner",
           "recibo",
@@ -112,7 +115,7 @@
       },
       "en": {
         "question": "How does the receipt scanner (BYOK) work?",
-        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos; you review the items on an editable screen and, on confirm, they go into your pantry adding to stock. The unlock frees unlimited items, detailed price history and this AI photo. In the Brazil market, NFC-e QR receipt reading stays free in the basic plan, with no key.",
+        "answer": "BYOK (Bring Your Own Key) lets you paste your own free Google AI Studio API key using the ⚙️ button inside Finish Shopping. Your key stays strictly on your device and is used to read receipt photos; you review the items on an editable screen and, on confirm, they go into your pantry adding to stock. The unlock frees unlimited items, detailed price history and this AI photo.",
         "keywords": [
           "scanner",
           "receipt",
@@ -126,7 +129,7 @@
       },
       "fr": {
         "question": "La numérisation de facture par photo avec IA (BYOK) est-elle l’extra du déblocage ?",
-        "answer": "Oui : la photo de facture avec IA est l’extra du déblocage unique. BYOK (Bring Your Own Key — votre propre clé d’API) signifie utiliser votre clé gratuite de Google AI Studio avec le bouton ⚙️ dans Terminer les achats ; la clé reste seulement sur votre appareil. Le déblocage libère les articles illimités, l’historique détaillé des prix et cette photo avec IA. Au marché du Brésil, la lecture du reçu NFC-e par code QR reste gratuite dans le plan de base, sans clé.",
+        "answer": "Oui : la photo de facture avec IA est l’extra du déblocage unique. BYOK (Bring Your Own Key — votre propre clé d’API) signifie utiliser votre clé gratuite de Google AI Studio avec le bouton ⚙️ dans Terminer les achats ; la clé reste seulement sur votre appareil. Le déblocage libère les articles illimités, l’historique détaillé des prix et cette photo avec IA.",
         "keywords": [
           "scanner",
           "recu",
@@ -486,7 +489,10 @@
           "abonnement",
           "bresil"
         ]
-      }
+      },
+      "markets": [
+        "br"
+      ]
     }
   ]
 }

@@ -283,7 +283,12 @@
     const langField = getFaqLangField();
     const qNorm = normalizeText(currentQuery);
 
+    const market = global.I18N && typeof global.I18N.getMarket === "function"
+      ? global.I18N.getMarket() : "ca";
     const filtered = kbData.faqs.filter((item) => {
+      // Market-specific FAQ (e.g. NFC-e/Pix = Brazil only) never shows
+      // outside its market, whatever the interface language.
+      if (Array.isArray(item.markets) && !item.markets.includes(market)) return false;
       const entry = item[langField] || item.en || item.pt;
       if (!entry) return false;
       if (!qNorm) return true;
@@ -370,6 +375,9 @@
 
   global.addEventListener("pantry:langchange", () => {
     updateStaticLabels();
+    if (isOpen) renderFaqs();
+  });
+  global.addEventListener("pantry:marketchange", () => {
     if (isOpen) renderFaqs();
   });
 

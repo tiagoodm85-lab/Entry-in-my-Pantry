@@ -1009,11 +1009,62 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v17; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v17"));
+  await test("sw cache bumped to v18; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v18"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
+    }
+  });
+
+  console.log("recorrente 2027-01-02");
+  await test("quick buy + definitive delete wired trilíngue", async () => {
+    const src = read("script.js");
+    assert.ok(src.includes("const quickBuyItem"));
+    assert.ok(src.includes("const lastPurchaseOf"));
+    assert.ok(src.includes("quick-buy-button"));
+    assert.ok(src.includes("delete-catalog-btn"));
+    assert.ok(src.includes("duplicateGroupOf(item)"));
+    const i18n = read("i18n.js");
+    for (const k of ["buy_again_btn", "buy_again_title", "buy_edit_btn"]) {
+      assert.strictEqual(i18n.split(k + ":").length - 1, 3, k + " in pt/en/fr");
+    }
+    assert.ok(i18n.includes("definitivamente do catálogo e do histórico"));
+  });
+
+  await test("copy idioma x mercado: NFC-e/Pix/refund BR only, promo US only", async () => {
+    const i18n = read("i18n.js");
+    // Non-BR banner/body/helper copy never mentions NFC-e, in any language.
+    for (const line of i18n.split("\n")) {
+      const m = line.match(/^\s*(paywall_offer_first|paywall_body|checkout_helper|paywall_byok_note):\s*"(.*)"/);
+      if (m) assert.ok(!/NFC-e|Pix/i.test(m[2]), m[1] + " must not mention NFC-e/Pix: " + m[2]);
+    }
+    // Market notes exist in all 3 languages and stay market-scoped in script.js.
+    for (const k of ["paywall_market_note_us", "paywall_market_note_br"]) {
+      assert.strictEqual(i18n.split(k + ":").length - 1, 3, k + " in pt/en/fr");
+    }
+    const src = read("script.js");
+    assert.ok(src.includes("market === 'us' ? 'paywall_market_note_us'"));
+    assert.ok(src.includes("market === 'br' ? 'paywall_market_note_br'"));
+    assert.ok(src.includes("isBr ? 'paywall_offer_first_br' : 'paywall_offer_first'"));
+    // FAQ: Brazil-only entries carry markets:["br"] and the widget filters.
+    const kb = JSON.parse(read("support-kb.json"));
+    for (const id of ["nfce-gratis", "reembolso-pix-brasil"]) {
+      const faq = kb.faqs.find((f) => f.id === id);
+      assert.deepStrictEqual(faq.markets, ["br"], id + " Brazil only");
+    }
+    const widget = read("support-widget.js");
+    assert.ok(widget.includes("item.markets.includes(market)"));
+    assert.ok(widget.includes("pantry:marketchange"));
+    // General FAQ answers carry no unqualified NFC-e/Pix mention.
+    for (const faq of kb.faqs) {
+      if (Array.isArray(faq.markets)) continue;
+      for (const lang of ["pt", "en", "fr"]) {
+        const a = (faq[lang] || {}).answer || "";
+        if (/NFC-e|Pix/.test(a) && faq.id !== "language-switch") {
+          assert.fail(faq.id + "/" + lang + " mentions NFC-e/Pix outside Brazil scope");
+        }
+      }
     }
   });
 
