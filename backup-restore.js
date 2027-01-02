@@ -11,9 +11,15 @@
  * still accepted on import.
  */
 
-const BACKUP_SCHEMA_VERSION = "1.3.0";
+const BACKUP_SCHEMA_VERSION = "1.4.0";
 const BACKUP_APP_ID = "tio_do_estoque";
 const BACKUP_MARKETS_STORAGE_KEY = "tio_do_estoque_markets";
+const BACKUP_LANG_STORAGE_KEY = "tio_do_estoque_lang";
+const BACKUP_MARKET_STORAGE_KEY = "tio_do_estoque_market";
+const BACKUP_IMPORTED_RECEIPTS_KEY = "tio_do_estoque_imported_receipts";
+const BACKUP_VALID_LANGUAGES = ["pt", "en", "fr"];
+const BACKUP_VALID_MARKETS = ["br", "ca", "us", "qc"];
+const BACKUP_MAX_FINGERPRINTS = 200;
 
 // Import safety limits (generous for a household pantry, hostile to abuse).
 const BACKUP_MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -62,6 +68,65 @@ function readStoredMarketsForBackup() {
 }
 
 /**
+ * Deterministic non-cryptographic hash (cyrb53 pair) for receipt
+ * fingerprints: the backup/local record must never carry the full NFC-e
+ * access key (44 digits) or the plain receipt contents in clear text.
+ * Same algorithm as nfce.js fingerprintForChave / scanner-camera.js.
+ */
+function backupHashString(str) {
+    const text = String(str || "");
+    const hash53 = (seed) => {
+        let h1 = 0xdeadbeef ^ seed;
+        let h2 = 0x41c6ce57 ^ seed;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+    };
+    return hash53(0) + hash53(1);
+}
+
+function normalizeBackupFingerprint(raw) {
+    const value = String(raw || "").trim();
+    if (!value) return "";
+    const clearNfce = value.match(/^nfce:(\d{44})$/);
+    if (clearNfce) return "nfce:hash:v1:" + backupHashString("nfce:" + clearNfce[1]);
+    if (/^(nfce|receipt):hash:v1:[0-9a-f]{16,}$/i.test(value)) return value.toLowerCase();
+    return "receipt:hash:v1:" + backupHashString(value);
+}
+
+function readStoredPreferencesForBackup() {
+    try {
+        const i18n = (typeof window !== "undefined" && window.I18N) || null;
+        const language = i18n && i18n.getLanguage ? i18n.getLanguage()
+            : localStorage.getItem(BACKUP_LANG_STORAGE_KEY);
+        const market = i18n && i18n.getMarket ? i18n.getMarket()
+            : localStorage.getItem(BACKUP_MARKET_STORAGE_KEY);
+        const preferences = {};
+        if (BACKUP_VALID_LANGUAGES.includes(language)) preferences.language = language;
+        if (BACKUP_VALID_MARKETS.includes(market)) preferences.market = market;
+        return preferences;
+    } catch (_err) {
+        return {};
+    }
+}
+
+function readStoredFingerprintsForBackup() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(BACKUP_IMPORTED_RECEIPTS_KEY) || "[]");
+        if (!Array.isArray(parsed)) return [];
+        return Array.from(new Set(parsed.map(normalizeBackupFingerprint).filter(Boolean)))
+            .slice(-BACKUP_MAX_FINGERPRINTS);
+    } catch (_err) {
+        return [];
+    }
+}
+
+/**
  * Builds a portable JSON backup payload, including markets from localStorage.
  */
 async function buildPortableBackupPayload() {
@@ -72,6 +137,10 @@ async function buildPortableBackupPayload() {
     payload.app = BACKUP_APP_ID;
     payload.version = BACKUP_SCHEMA_VERSION;
     payload.markets = readStoredMarketsForBackup();
+    // Language/market and hashed anti-duplicate receipt fingerprints
+    // travel with the backup. The BYOK API key never travels.
+    payload.preferences = readStoredPreferencesForBackup();
+    payload.importedReceiptFingerprints = readStoredFingerprintsForBackup();
     return payload;
 }
 
@@ -179,9 +248,7 @@ function validateBackupItem(raw, index) {
     const item = { ...raw };
     item.id = id;
     item.name = name.trim();
-    item.normalized_name = typeof normalizeName === "function"
-        ? normalizeName(item.name)
-        : item.name.toLowerCase().trim();
+    item.normalized_name = backupNormalizeName(item.name);
     item.current_qty = Number(raw.current_qty !== undefined ? raw.current_qty : (raw.quantidadeAtual || 0));
     item.min_qty = Number(raw.min_qty !== undefined ? raw.min_qty : (raw.quantidadeMinima || 0));
     item.list_status = raw.list_status || "inactive";
@@ -346,10 +413,52 @@ function validateBackupMarkets(raw) {
     return markets;
 }
 
+function validateBackupPreferences(raw) {
+    if (raw === undefined || raw === null) return {};
+    if (typeof raw !== "object" || Array.isArray(raw)) {
+        throw backupValidationError("preferências inválidas no arquivo.", "invalid preferences in file.");
+    }
+    const preferences = {};
+    if (raw.language !== undefined) {
+        if (!BACKUP_VALID_LANGUAGES.includes(raw.language)) {
+            throw backupValidationError("idioma inválido no arquivo.", "invalid language in file.");
+        }
+        preferences.language = raw.language;
+    }
+    if (raw.market !== undefined) {
+        if (!BACKUP_VALID_MARKETS.includes(raw.market)) {
+            throw backupValidationError("mercado inválido no arquivo.", "invalid market in file.");
+        }
+        preferences.market = raw.market;
+    }
+    return preferences;
+}
+
+function validateBackupFingerprints(raw) {
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw) || raw.length > BACKUP_MAX_FINGERPRINTS) {
+        throw backupValidationError("registros de cupom inválidos no arquivo.", "invalid receipt records in file.");
+    }
+    const seen = new Set();
+    const fingerprints = [];
+    raw.forEach((entry) => {
+        if (typeof entry !== "string" || !entry.trim() || entry.length > 500) {
+            throw backupValidationError("registro de cupom inválido no arquivo.", "invalid receipt record in file.");
+        }
+        const normalized = normalizeBackupFingerprint(entry);
+        if (!seen.has(normalized)) {
+            seen.add(normalized);
+            fingerprints.push(normalized);
+        }
+    });
+    return fingerprints;
+}
+
 /**
  * Validates the ENTIRE backup payload and returns a normalized copy.
  * Nothing is written anywhere by this function: validate first, then restore.
- * @returns {{items: Array<Object>, markets: Array<string>, legacy: boolean}}
+ * @returns {{items: Array<Object>, markets: Array<string>, legacy: boolean,
+ *   preferences: Object, importedReceiptFingerprints: Array<string>}}
  */
 function validateBackupPayload(payload) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -383,7 +492,11 @@ function validateBackupPayload(payload) {
         throw backupValidationError("lista de itens não encontrada no arquivo.", "item list not found in the file.");
     }
     const markets = validateBackupMarkets([...(Array.isArray(payload.markets) ? payload.markets : []), ...legacyMarkets]);
-    return { items, markets, legacy };
+    const preferences = validateBackupPreferences(payload.preferences);
+    const importedReceiptFingerprints = validateBackupFingerprints(
+        payload.importedReceiptFingerprints !== undefined
+            ? payload.importedReceiptFingerprints : payload.receiptFingerprints);
+    return { items, markets, legacy, preferences, importedReceiptFingerprints };
 }
 
 /**
@@ -437,7 +550,11 @@ function parseAndValidateBackupFile(file) {
 async function restorePortableBackupPayload(payload, mode = "merge", options = {}) {
     const restoreMode = mode === "replace" ? "replace" : "merge";
     const validated = payload && Array.isArray(payload.items) && payload.legacy !== undefined && Array.isArray(payload.markets)
-        ? validateBackupPayload({ app: BACKUP_APP_ID, items: payload.items, markets: payload.markets })
+        ? validateBackupPayload({
+            app: BACKUP_APP_ID, items: payload.items, markets: payload.markets,
+            preferences: payload.preferences,
+            importedReceiptFingerprints: payload.importedReceiptFingerprints
+        })
         : validateBackupPayload(payload);
     if (typeof applyBackupItems !== "function") {
         throw new Error("IndexedDB restore function is not available.");
@@ -445,15 +562,12 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
     let previousMarketsRaw = null;
     try { previousMarketsRaw = localStorage.getItem(BACKUP_MARKETS_STORAGE_KEY); } catch (_err) { /* ignore */ }
 
-    // Anti-burla rule (free limit, closed 2027-01-01): restoring a backup
-    // with >60 items keeps EVERY item (visible in catalog/history and in
-    // future exports, nothing deleted), but only 60 stay ACTIVE/usable in
-    // the list at once. Extras are flagged free_active=false and stay
-    // visible yet blocked until the user archives/deletes active items to
-    // free slots and activates chosen ones, or unlocks (all free at once).
-    // MERGE updates existing items without cap (their active/blocked state
-    // is preserved) and admits NEW names only into free active slots, so
-    // repeated merges cannot expand usable items past the limit either.
+    // Anti-burla rule (free limit): restoring a backup with >60 distinct
+    // products keeps EVERY item visible, but only 60 distinct normalized
+    // names stay ACTIVE/usable at once. MERGE follows the same rule
+    // (auditoria 2027-01-02): new names beyond the free slots are KEPT
+    // as visible blocked items, never discarded. Duplicates (same
+    // normalized name, different ids) count once, share state.
     const paywall = (typeof window !== "undefined" && window.PantryPaywall) || null;
     const unlocked = options.unlocked !== undefined
         ? Boolean(options.unlocked)
@@ -465,63 +579,106 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
         if (paywall && paywall.assignFreeActive) {
             return paywall.assignFreeActive(items, unlocked, limit);
         }
-        // Standalone fallback (paywall module absent): same rule, input order.
         let slots = unlocked ? Infinity : limit;
+        const stateByName = new Map();
         return items.map((item) => {
             const copy = { ...item };
             if (copy.is_deleted) { copy.free_active = false; return copy; }
-            if (copy.free_active === false && !unlocked) return copy;
-            copy.free_active = slots > 0;
-            if (slots > 0) slots--;
+            const key = backupNormalizeName(copy.normalized_name || copy.name);
+            if (!stateByName.has(key)) {
+                if (copy.free_active === false && !unlocked) {
+                    stateByName.set(key, false);
+                } else {
+                    stateByName.set(key, slots > 0);
+                    if (slots > 0) slots--;
+                }
+            }
+            copy.free_active = stateByName.get(key);
+            if (copy.free_active) copy.free_archived = false;
             return copy;
         });
     };
+    const countByName = (items) => {
+        if (paywall && paywall.countActiveItems) {
+            return {
+                active: paywall.countActiveItems(items, unlocked),
+                blocked: paywall.countBlockedItems(items, unlocked)
+            };
+        }
+        const active = new Set();
+        const blocked = new Set();
+        items.forEach((it) => {
+            if (!it || it.is_deleted) return;
+            const key = backupNormalizeName(it.normalized_name || it.name);
+            if (unlocked || it.free_active !== false) active.add(key);
+            else blocked.add(key);
+        });
+        return {
+            active: active.size,
+            blocked: Array.from(blocked).filter((k) => !active.has(k)).length
+        };
+    };
     let itemsToApply = validated.items;
-    let skippedByLimit = 0;
+    let blockedByLimit = 0;
     if (restoreMode === "replace") {
         itemsToApply = assignActive(validated.items);
     } else if (typeof getAllItems === "function") {
         const existing = await getAllItems();
         const existingIds = new Set(existing.map((it) => it.id));
-        const existingByName = new Map(existing.filter((it) => !it.is_deleted)
-            .map((it) => [backupNormalizeName(it.normalized_name || it.name), it]));
-        const existingNames = new Set(existingByName.keys());
-        // Normalize a legacy over-limit catalog in memory for slot counting;
-        // the app persists the same assignment on load.
-        const normalizedExisting = assignActive(existing);
-        let activeCount = normalizedExisting.filter(
-            (it) => !it.is_deleted && it.free_active !== false).length;
-        if (unlocked) activeCount = 0;
-        itemsToApply = validated.items.filter((item) => {
-            const key = backupNormalizeName(item.normalized_name || item.name);
-            // Same product under a different id (e.g. Lista import): adopt
-            // the stored id so merge compares versions, no duplicate.
-            if (!existingIds.has(item.id) && existingByName.has(key)) {
-                item.id = existingByName.get(key).id;
+        const existingByName = new Map();
+        existing.filter((it) => !it.is_deleted).forEach((it) => {
+            const key = backupNormalizeName(it.normalized_name || it.name);
+            const prev = existingByName.get(key);
+            if (!prev || (prev.free_active === false && it.free_active !== false)) {
+                existingByName.set(key, it);
             }
-            const stored = existing.find((it) => it.id === item.id)
-                || existingByName.get(key);
-            if (stored || existingNames.has(key)) {
-                // Existing item: preserve its active/blocked state; a backup
-                // can never activate a blocked item by merging over it.
-                if (stored && !unlocked) {
-                    const norm = normalizedExisting.find((it) => it.id === stored.id);
+        });
+        const normalizedExisting = assignActive(existing);
+        const normalizedById = new Map(normalizedExisting.map((it) => [it.id, it]));
+        let activeCount = countByName(normalizedExisting).active;
+        if (unlocked) activeCount = 0;
+        const adoptedNames = new Set();
+        const incomingStateByName = new Map();
+        itemsToApply = validated.items.map((item) => {
+            const key = backupNormalizeName(item.normalized_name || item.name);
+            if (item.is_deleted) { item.free_active = false; return item; }
+            if (!existingIds.has(item.id) && existingByName.has(key) && !adoptedNames.has(key)) {
+                item.id = existingByName.get(key).id;
+                adoptedNames.add(key);
+            }
+            const storedById = existing.find((it) => it.id === item.id);
+            const stored = storedById || existingByName.get(key);
+            if (stored) {
+                if (!unlocked) {
+                    const norm = normalizedById.get(stored.id);
                     item.free_active = norm ? norm.free_active !== false : stored.free_active !== false;
-                    item.free_archived = Boolean(stored.free_archived);
-                } else if (unlocked) {
+                    item.free_archived = item.free_active ? false : Boolean(stored.free_archived);
+                } else {
                     item.free_active = true;
+                    item.free_archived = false;
                 }
-                return true;
+                incomingStateByName.set(key, item.free_active);
+                return item;
+            }
+            if (incomingStateByName.has(key)) {
+                item.free_active = incomingStateByName.get(key);
+                if (item.free_active) item.free_archived = false;
+                return item;
             }
             if (unlocked || activeCount < limit) {
                 item.free_active = true;
+                item.free_archived = false;
                 activeCount++;
-                existingNames.add(key);
-                return true;
+            } else {
+                item.free_active = false;
+                item.free_archived = false;
+                blockedByLimit++;
             }
-            skippedByLimit++;
-            return false;
+            incomingStateByName.set(key, item.free_active);
+            return item;
         });
+    } else {
+        itemsToApply = assignActive(validated.items);
     }
     const result = await applyBackupItems(itemsToApply, restoreMode);
 
@@ -531,6 +688,20 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
         const merged = Array.from(new Set([...current, ...validated.markets]));
         localStorage.setItem(BACKUP_MARKETS_STORAGE_KEY, JSON.stringify(merged));
         marketsCount = merged.length;
+        if (validated.preferences.language) {
+            localStorage.setItem(BACKUP_LANG_STORAGE_KEY, validated.preferences.language);
+        }
+        if (validated.preferences.market) {
+            localStorage.setItem(BACKUP_MARKET_STORAGE_KEY, validated.preferences.market);
+        }
+        if (validated.importedReceiptFingerprints.length) {
+            const currentPrints = restoreMode === "replace"
+                ? [] : readStoredFingerprintsForBackup();
+            const mergedPrints = Array.from(new Set(
+                [...currentPrints, ...validated.importedReceiptFingerprints]))
+                .slice(-BACKUP_MAX_FINGERPRINTS);
+            localStorage.setItem(BACKUP_IMPORTED_RECEIPTS_KEY, JSON.stringify(mergedPrints));
+        }
     } catch (err) {
         try {
             if (previousMarketsRaw === null) {
@@ -545,17 +716,16 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
     const finalItems = restoreMode === "replace"
         ? itemsToApply
         : (typeof getAllItems === "function" ? await getAllItems() : itemsToApply);
-    const activeCount = finalItems.filter(
-        (it) => !it.is_deleted && (unlocked || it.free_active !== false)).length;
-    const blockedCount = unlocked ? 0 : finalItems.filter(
-        (it) => !it.is_deleted && it.free_active === false).length;
+    const counts = countByName(finalItems);
     return {
         restoredCount: result.appliedCount,
         skippedCount: result.skippedCount,
-        skippedByLimit,
-        activeCount,
-        blockedCount,
+        skippedByLimit: 0,
+        blockedByLimit,
+        activeCount: counts.active,
+        blockedCount: counts.blocked,
         marketsCount,
+        preferences: validated.preferences,
         mode: restoreMode
     };
 }

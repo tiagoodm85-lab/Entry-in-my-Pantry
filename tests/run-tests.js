@@ -312,7 +312,7 @@ const item = (over = {}) => ({
     assert.throws(() => ctx.validateBackupPayload({ collections: { estoque: [{ quantidadeAtual: 1 }] } }), /Backup inválido/);
   });
 
-  await test("replace >100: all visible, only 60 active; merge cannot expand usable past 60", async () => {
+  await test("replace >100: all visible, only 60 active; merge keeps extras blocked, never discards", async () => {
     const mk = (n, prefix) => Array.from({ length: n }, (_, i) => item({
       id: prefix + i, name: prefix + " item " + i, updated_at: 5000 + i }));
     const big = { app: "tio_do_estoque", version: "1.3.0", items: mk(120, "bulk"), markets: [] };
@@ -328,38 +328,44 @@ const item = (over = {}) => ({
     const exported = await ctx.buildPortableBackupPayload();
     assert.strictEqual(exported.items.length, 120);
     assert.strictEqual(exported.items.filter((i) => i.free_active === false).length, 60);
-    // Merge with 50 brand-new names: none may enter (already over 60).
+    // Merge with 50 brand-new names over the limit: all KEPT as visible
+    // blocked items (auditoria 2027-01-02), usable count stays 60.
     const r2 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(50, "extra"), markets: [] }, "merge", { unlocked: false });
-    assert.strictEqual(r2.skippedByLimit, 50, "merge cannot expand free catalog");
-    assert.strictEqual((await ctx.getAllItems()).length, 120);
+    assert.strictEqual(r2.skippedByLimit, 0, "merge discards nothing by limit");
+    assert.strictEqual(r2.blockedByLimit, 50, "extras kept blocked");
+    assert.strictEqual(r2.activeCount, 60);
+    assert.strictEqual((await ctx.getAllItems()).length, 170);
+    assert.strictEqual((await ctx.getAllItems()).filter((i) => i.free_active === false).length, 110);
     // Updating existing items by merge still works over the limit.
     const upd = mk(5, "bulk").map((it) => ({ ...it, current_qty: 9, updated_at: 99999 }));
     const r3 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: upd, markets: [] }, "merge", { unlocked: false });
     assert.strictEqual(r3.restoredCount, 5); assert.strictEqual(r3.skippedByLimit, 0);
-    assert.strictEqual(r3.activeCount, 60); assert.strictEqual(r3.blockedCount, 60);
+    assert.strictEqual(r3.activeCount, 60); assert.strictEqual(r3.blockedCount, 110);
     // Merging a friend's paid backup over blocked items cannot activate them.
     const blockedOnes = (await ctx.getAllItems()).filter((i) => i.free_active === false).slice(0, 3)
       .map((i) => ({ ...i, free_active: true, current_qty: 7, updated_at: 999999 }));
     const r3b = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: blockedOnes, markets: [] }, "merge", { unlocked: false });
     assert.strictEqual(r3b.activeCount, 60, "merge cannot activate blocked items");
-    assert.strictEqual(r3b.blockedCount, 60);
+    assert.strictEqual(r3b.blockedCount, 110);
     // From 55 items, merge admits exactly 5 new names, repeated merge admits 0 more.
     await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(55, "base"), markets: [] }, "replace", { unlocked: false });
     const r4 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(20, "novo"), markets: [] }, "merge", { unlocked: false });
-    assert.strictEqual(r4.skippedByLimit, 15);
-    assert.strictEqual((await ctx.getAllItems()).length, 60);
+    assert.strictEqual(r4.blockedByLimit, 15, "5 enter active, 15 kept blocked");
+    assert.strictEqual(r4.activeCount, 60); assert.strictEqual(r4.blockedCount, 15);
+    assert.strictEqual((await ctx.getAllItems()).length, 75);
     const r5 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(20, "outro"), markets: [] }, "merge", { unlocked: false });
-    assert.strictEqual(r5.skippedByLimit, 20, "repeated merges stay capped");
+    assert.strictEqual(r5.blockedByLimit, 20, "repeated merges stay capped, extras kept blocked");
+    assert.strictEqual(r5.activeCount, 60);
     // Unlocked merge has no cap; invalid file erases nothing.
     const r6 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(20, "livre"), markets: [] }, "merge", { unlocked: true });
-    assert.strictEqual(r6.skippedByLimit, 0);
+    assert.strictEqual(r6.blockedByLimit, 0);
     const beforeCount = (await ctx.getAllItems()).length;
     await assert.rejects(
       () => ctx.restorePortableBackupPayload({ collections: { estoque: [{ nome: 42 }] } }, "replace", { unlocked: false }),
@@ -573,7 +579,7 @@ const item = (over = {}) => ({
     const fp1 = sctx.ScannerCamera.receiptFingerprint(payload);
     const fp2 = sctx.ScannerCamera.receiptFingerprint(JSON.parse(JSON.stringify(payload)));
     assert.strictEqual(fp1, fp2);
-    assert.ok(fp1.includes("no frills"));
+    assert.ok(/^receipt:hash:v1:[0-9a-f]{32}$/.test(fp1), "fingerprint hashed, no plain contents");
   });
   await test("double import guard: runOnce receipt-import runs once concurrently", async () => {
     const src = read("script.js");
@@ -754,13 +760,15 @@ const item = (over = {}) => ({
     assert.strictEqual(rs.itens[0].quantidadeComprada, 1); // 0,5 kg -> 1 unidade
     assert.strictEqual(rs.itens[0].precoUnitario, 3.00);    // valor total pago
   });
-  await test("consultarCupom end-to-end with fake transport; fingerprint by chave", async () => {
+  await test("consultarCupom end-to-end with fake transport; fingerprint hashed", async () => {
     const nctx = makeContext(); load(nctx, "nfce.js");
     const res = await nctx.NfceReader.consultarCupom(NFCE_KEYS.SP, {
       fetchImpl: async () => ({ ok: true, status: 200, text: async () => NFCE_FIXTURES.SP })
     });
     assert.strictEqual(res.itens.length, 2);
-    assert.strictEqual(res.fingerprint, "nfce:" + NFCE_KEYS.SP);
+    assert.ok(/^nfce:hash:v1:[0-9a-f]{32}$/.test(res.fingerprint), "fingerprint is a hash");
+    assert.ok(!res.fingerprint.includes(NFCE_KEYS.SP), "clear access key never in fingerprint");
+    assert.strictEqual(res.fingerprint, nctx.NfceReader.fingerprintForChave(NFCE_KEYS.SP));
     await assert.rejects(
       nctx.NfceReader.consultarCupom(NFCE_KEYS.SP, {
         fetchImpl: async () => { throw new TypeError("Failed to fetch"); }
@@ -790,9 +798,219 @@ const item = (over = {}) => ({
     assert.ok(kb.faqs.some((f) => f.id === "nfce-gratis"), "faq nfce gratis");
   });
 
+  console.log("auditoria 2027-01-02 (codigo)");
+  await test("web simulation is test-only: launch flag off revokes and blocks purchase", async () => {
+    const storage = makeLocalStorage();
+    const pctx = makeContext({ storage }); load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    assert.strictEqual(pw.LAUNCH_CONFIG.webTestSimulationEnabled, true);
+    const sim = await pw.BillingService.purchase(storage);
+    assert.strictEqual(sim.simulated, true);
+    assert.strictEqual(pw.isUnlocked(storage), true);
+    pw.LAUNCH_CONFIG.webTestSimulationEnabled = false;
+    assert.strictEqual(pw.BillingService.isSimulation(), false);
+    assert.strictEqual(pw.isUnlocked(storage), false, "simulated unlock not honoured after launch flag off");
+    const refreshed = await pw.BillingService.refresh(storage);
+    assert.strictEqual(refreshed.unlocked, false);
+    assert.strictEqual(refreshed.reason, "simulation_disabled");
+    const buy = await pw.BillingService.purchase(storage);
+    assert.strictEqual(buy.ok, false); assert.strictEqual(buy.reason, "billing_unavailable");
+    assert.strictEqual(pw.isUnlocked(storage), false);
+    const ictx = makeContext({ lang: "pt-BR" }); load(ictx, "i18n.js");
+    assert.ok(ictx.I18N.t("paywall_simulation_note").includes("TESTE APENAS"));
+    assert.ok(ictx.I18N.t("paywall_unlock_btn_sim").includes("teste"));
+    assert.ok(read("script.js").includes("paywall_unlock_btn_sim"));
+  });
+  await test("refresh revokes unlock on refund/absent entitlement; error keeps it", async () => {
+    const storage = makeLocalStorage();
+    const pctx = makeContext({ storage });
+    let answer = { owned: true };
+    pctx.Capacitor = { isNativePlatform: () => true, Plugins: {
+      PantryBilling: { getEntitlement: async () => answer } } };
+    load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    pw.setUnlocked("google-play", storage);
+    answer = { owned: false, refunded: true };
+    let ent = await pw.BillingService.refresh(storage);
+    assert.strictEqual(ent.unlocked, false); assert.strictEqual(ent.reason, "refunded");
+    assert.strictEqual(pw.isUnlocked(storage), false);
+    pw.setUnlocked("google-play", storage);
+    answer = { owned: false };
+    ent = await pw.BillingService.refresh(storage);
+    assert.strictEqual(ent.unlocked, false); assert.strictEqual(ent.reason, "entitlement_absent");
+    pw.setUnlocked("google-play", storage);
+    pctx.Capacitor.Plugins.PantryBilling.getEntitlement = async () => { throw new Error("offline"); };
+    ent = await pw.BillingService.refresh(storage);
+    assert.strictEqual(ent.unlocked, true, "transport error never locks a paying user out");
+    answer = { owned: true };
+    pctx.Capacitor.Plugins.PantryBilling.getEntitlement = async () => answer;
+    ent = await pw.BillingService.refresh(storage);
+    assert.strictEqual(ent.unlocked, true);
+  });
+  await test("duplicates by normalized name count once and share active/blocked state", async () => {
+    const pctx = makeContext(); load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    const items = [
+      { id: "a1", name: "Café Torrado", free_active: true, updated_at: 3 },
+      { id: "b2", name: "cafe  torrado", free_active: false, updated_at: 2 },
+      { id: "c3", name: "CAFE TORRADO", updated_at: 1 },
+      { id: "d4", name: "arroz", free_active: false, free_archived: true, updated_at: 4 }
+    ];
+    assert.strictEqual(pw.countActiveItems(items, false), 1, "3 copies of cafe = 1 slot");
+    assert.strictEqual(pw.countBlockedItems(items, false), 1, "only arroz blocked as a product");
+    const assigned = pw.assignFreeActive(items, false, 60);
+    assert.ok(assigned.filter((i) => i.id !== "d4").every((i) => i.free_active === true),
+      "duplicates share the active state, none hidden blocked");
+    assert.strictEqual(assigned.find((i) => i.id === "d4").free_active, false, "archived stays archived");
+    // 61 distinct products + duplicates of the first: still 60 active products.
+    const many = Array.from({ length: 61 }, (_, i) => ({ id: "m" + i, name: "prod " + i, updated_at: i }));
+    many.push({ id: "dup1", name: "Prod 60", updated_at: 999 });
+    many.push({ id: "dup2", name: "prod  60", updated_at: 998 });
+    const capped = pw.assignFreeActive(many, false, 60);
+    assert.strictEqual(pw.countActiveItems(capped, false), 60);
+    assert.strictEqual(pw.countBlockedItems(capped, false), 1);
+    const dupStates = capped.filter((i) => pw.normalizeItemName(i) === "prod 60")
+      .map((i) => i.free_active);
+    assert.ok(dupStates.every((v) => v === dupStates[0]), "duplicate copies share state");
+    assert.ok(read("script.js").includes("catalogCache.set(item.id || normName, enriched)"),
+      "catalog cache keyed by id: duplicates visible");
+  });
+  await test("merge keeps duplicate copies visible; backup carries language/market/fingerprints hashed", async () => {
+    const bctx = makeContext({ lang: "pt-BR" });
+    load(bctx, "i18n.js"); load(bctx, "paywall.js");
+    load(bctx, "db-indexeddb.js"); load(bctx, "backup-restore.js");
+    bctx.I18N.setLang("pt"); bctx.I18N.setMarket("ca");
+    bctx.localStorage.setItem("tio_do_estoque_imported_receipts",
+      JSON.stringify(["nfce:" + "3".repeat(44), "plain receipt contents"]));
+    await bctx.restorePortableBackupPayload({ app: "tio_do_estoque", items: [
+      item({ id: "x1", name: "Café", updated_at: 10 }),
+      item({ id: "x2", name: "cafe", updated_at: 11 }),
+      item({ id: "x3", name: "arroz", updated_at: 12 })
+    ], markets: [] }, "replace", { unlocked: false });
+    const payload = await bctx.buildPortableBackupPayload();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(payload.preferences)),
+      { language: "pt", market: "ca" });
+    assert.strictEqual(payload.importedReceiptFingerprints.length, 2);
+    assert.ok(payload.importedReceiptFingerprints.every((f) => /^(nfce|receipt):hash:v1:[0-9a-f]{32}$/.test(f)),
+      "fingerprints exported hashed only");
+    assert.ok(!JSON.stringify(payload).includes("3".repeat(44)), "clear key never exported");
+    assert.strictEqual(payload.items.length, 3, "duplicates exported, none hidden");
+    // Restore into a fresh device: preferences + fingerprints + duplicates.
+    const cctx = makeContext({ lang: "en-CA" });
+    load(cctx, "db-indexeddb.js"); load(cctx, "backup-restore.js");
+    const r = await cctx.restorePortableBackupPayload(payload, "merge", { unlocked: false });
+    assert.strictEqual(r.activeCount, 2, "cafe (2 copies) + arroz = 2 products");
+    assert.strictEqual((await cctx.getAllItems()).length, 3, "both cafe copies kept visible");
+    assert.strictEqual(cctx.localStorage.getItem("tio_do_estoque_lang"), "pt");
+    assert.strictEqual(cctx.localStorage.getItem("tio_do_estoque_market"), "ca");
+    const prints = JSON.parse(cctx.localStorage.getItem("tio_do_estoque_imported_receipts"));
+    assert.deepStrictEqual(prints, JSON.parse(JSON.stringify(payload.importedReceiptFingerprints)));
+    assert.throws(() => cctx.validateBackupPayload(
+      { items: [item()], preferences: { language: "xx" } }), /Backup inválido/);
+    assert.throws(() => cctx.validateBackupPayload(
+      { items: [item()], importedReceiptFingerprints: [42] }), /Backup inválido/);
+  });
+  await test("detailed price history behind unlock; last price free; data preserved", async () => {
+    const src = read("script.js");
+    const fn = src.slice(src.indexOf("const buildPriceSummaryHTML"),
+      src.indexOf("// =================================================================\n// LOCAL MARKETS"));
+    assert.ok(fn.includes("price_history_locked"), "detailed history gated in the summary");
+    assert.ok(fn.includes("if (!isUnlocked())"), "gate checks unlock");
+    assert.ok(fn.includes("price_last_label"), "last price stays visible free");
+    const ictx = makeContext({ lang: "pt-BR" }); load(ictx, "i18n.js");
+    assert.ok(ictx.I18N.t("paywall_body", { limit: 60 }).includes("histórico detalhado de preços"));
+    assert.ok(!ictx.I18N.t("paywall_offer_first", { limit: 60 }).includes("NFC-e"),
+      "generic offer (non-Brazil market) must not promise NFC-e");
+    assert.ok(ictx.I18N.t("paywall_offer_first_br", { limit: 60 }).includes("mercado Brasil"));
+    assert.ok(src.includes("paywall_offer_first_br"), "offer copy follows market");
+  });
+  await test("FAQ fr-CA complete 11/11; NFC-e copy qualified by Brazil market", async () => {
+    const kb = JSON.parse(read("support-kb.json"));
+    assert.strictEqual(kb.faqs.length, 11);
+    for (const faq of kb.faqs) {
+      for (const lang of ["pt", "en", "fr"]) {
+        assert.ok(faq[lang] && faq[lang].question && faq[lang].answer,
+          faq.id + " missing " + lang);
+      }
+    }
+    const nfce = kb.faqs.find((f) => f.id === "nfce-gratis");
+    assert.ok(nfce.pt.answer.includes("mercado Brasil"));
+    assert.ok(nfce.fr.answer.includes("marché du Brésil"));
+  });
+  await test("CPF scrub covers XML, masked, attributes and labelled forms", async () => {
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    const scrub = nctx.NfceReader.scrubCpf;
+    const cases = [
+      "<dest><CPF>12345678909</CPF><xNome>Fulano</xNome></dest>",
+      "<CPF>123.456.789-09</CPF>",
+      "CPF do consumidor: ***.456.789-**",
+      "CPF: 123.***.***-09",
+      '<consumidor cpf="12345678909">x</consumidor>',
+      "<span>CPF</span><span>12345678909</span>",
+      "consumidor 12345678909 fim"
+    ];
+    for (const c of cases) {
+      const out = scrub(c);
+      assert.ok(!out.includes("12345678909"), c);
+      assert.ok(!out.includes("123.456.789"), c);
+      assert.ok(!out.includes("456.789"), c);
+    }
+    const xml = "<nfe><dest><CPF>12345678909</CPF></dest><det><prod><xProd>LEITE</xProd>" +
+      "<qCom>2</qCom><uCom>UN</uCom><vUnCom>3.49</vUnCom><vProd>6.98</vProd></prod></det></nfe>";
+    const parsed = nctx.NfceReader.parseConsultaHtml(xml, "SP");
+    assert.strictEqual(parsed.itens.length, 1);
+    assert.ok(!JSON.stringify(parsed).includes("12345678909"));
+  });
+  await test("scanner gate in the function itself, fail closed when locked", async () => {
+    const sctx = makeContext(); load(sctx, "paywall.js"); load(sctx, "scanner-camera.js");
+    await assert.rejects(
+      () => sctx.ScannerCamera.processReceiptImage({ size: 10, type: "image/jpeg" }, "key"),
+      (e) => e.code === "PAYWALL_LOCKED");
+    const noPaywall = makeContext(); load(noPaywall, "scanner-camera.js");
+    await assert.rejects(
+      () => noPaywall.ScannerCamera.processReceiptImage({ size: 10, type: "image/jpeg" }, "key"),
+      (e) => e.code === "PAYWALL_LOCKED");
+    // Hash algorithm identical across modules.
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    const bctx = makeContext(); load(bctx, "backup-restore.js");
+    assert.strictEqual(nctx.NfceReader.hashString("abc"), sctx.ScannerCamera.hashString("abc"));
+    assert.strictEqual(bctx.normalizeBackupFingerprint("nfce:" + "3".repeat(44)),
+      nctx.NfceReader.fingerprintForChave("3".repeat(44)));
+  });
+  await test("fallback import validates the whole file before writing", async () => {
+    const src = read("script.js");
+    assert.ok(src.includes("validateFallbackBackup"), "fallback validator present");
+    const start = src.indexOf("const validateFallbackBackup");
+    const end = src.indexOf("\n};", start) + 3;
+    const fnSrc = src.slice(start, end);
+    const fctx = makeContext();
+    fctx.tr = (k) => k;
+    fctx.normalizeStr = (v) => String(v || "").trim().toLowerCase();
+    fctx.stripAccents = (v) => String(v || "").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    vm.runInContext(fnSrc + "\nthis.validateFallbackBackup = validateFallbackBackup;", fctx);
+    const ok = fctx.validateFallbackBackup(
+      { app: "tio_do_estoque", items: [{ id: "1", name: "Leite", current_qty: 2 }],
+        markets: ["Metro"], preferences: { language: "pt", market: "br" } }, 100);
+    assert.strictEqual(ok.items[0].name, "leite");
+    assert.strictEqual(ok.preferences.market, "br");
+    for (const bad of [
+      { items: [{ name: "x", current_qty: -1 }] },
+      { items: [{ name: 42 }] },
+      { items: [{ id: "1", name: "a" }, { id: "1", name: "b" }] },
+      { app: "outro-app", items: [] },
+      { items: [{ name: "a", list_status: "bogus" }] },
+      { items: "nope" }
+    ]) {
+      assert.throws(() => fctx.validateFallbackBackup(bad, 100), /backup_invalid_file/);
+    }
+    assert.throws(() => fctx.validateFallbackBackup({ items: [] }, 11 * 1024 * 1024),
+      /backup_invalid_file/);
+  });
+
   console.log("static checks");
-  await test("sw cache bumped to v16; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v16"));
+  await test("sw cache bumped to v17; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v17"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
