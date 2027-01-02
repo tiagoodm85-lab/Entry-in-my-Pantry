@@ -312,13 +312,22 @@ const item = (over = {}) => ({
     assert.throws(() => ctx.validateBackupPayload({ collections: { estoque: [{ quantidadeAtual: 1 }] } }), /Backup inválido/);
   });
 
-  await test("replace restores >100 items editable; merge cannot expand free catalog past 60", async () => {
+  await test("replace >100: all visible, only 60 active; merge cannot expand usable past 60", async () => {
     const mk = (n, prefix) => Array.from({ length: n }, (_, i) => item({
       id: prefix + i, name: prefix + " item " + i, updated_at: 5000 + i }));
     const big = { app: "tio_do_estoque", version: "1.3.0", items: mk(120, "bulk"), markets: [] };
     const r1 = await ctx.restorePortableBackupPayload(big, "replace", { unlocked: false });
     assert.strictEqual(r1.restoredCount, 120, "replace restores whole backup over the limit");
-    assert.strictEqual((await ctx.getAllItems()).length, 120);
+    assert.strictEqual(r1.activeCount, 60, "only 60 active/usable in the list");
+    assert.strictEqual(r1.blockedCount, 60, "extras visible but blocked, nothing deleted");
+    const restored = await ctx.getAllItems();
+    assert.strictEqual(restored.length, 120);
+    assert.strictEqual(restored.filter((i) => i.free_active !== false).length, 60);
+    assert.strictEqual(restored.filter((i) => i.free_active === false).length, 60);
+    // Export stays faithful: blocked items and flags round-trip.
+    const exported = await ctx.buildPortableBackupPayload();
+    assert.strictEqual(exported.items.length, 120);
+    assert.strictEqual(exported.items.filter((i) => i.free_active === false).length, 60);
     // Merge with 50 brand-new names: none may enter (already over 60).
     const r2 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(50, "extra"), markets: [] }, "merge", { unlocked: false });
@@ -329,6 +338,14 @@ const item = (over = {}) => ({
     const r3 = await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: upd, markets: [] }, "merge", { unlocked: false });
     assert.strictEqual(r3.restoredCount, 5); assert.strictEqual(r3.skippedByLimit, 0);
+    assert.strictEqual(r3.activeCount, 60); assert.strictEqual(r3.blockedCount, 60);
+    // Merging a friend's paid backup over blocked items cannot activate them.
+    const blockedOnes = (await ctx.getAllItems()).filter((i) => i.free_active === false).slice(0, 3)
+      .map((i) => ({ ...i, free_active: true, current_qty: 7, updated_at: 999999 }));
+    const r3b = await ctx.restorePortableBackupPayload(
+      { app: "tio_do_estoque", items: blockedOnes, markets: [] }, "merge", { unlocked: false });
+    assert.strictEqual(r3b.activeCount, 60, "merge cannot activate blocked items");
+    assert.strictEqual(r3b.blockedCount, 60);
     // From 55 items, merge admits exactly 5 new names, repeated merge admits 0 more.
     await ctx.restorePortableBackupPayload(
       { app: "tio_do_estoque", items: mk(55, "base"), markets: [] }, "replace", { unlocked: false });
@@ -380,65 +397,86 @@ const item = (over = {}) => ({
     assert.deepStrictEqual(pt, fr);
     assert.ok(pt.length > 100, "dictionary grew with the string sweep: " + pt.length);
   });
-  await test("language detects from navigator, toggles and persists", async () => {
-    const storage = makeLocalStorage();
-    let ictx = makeContext({ lang: "en-CA", storage });
+  await test("language and market are separate; legacy saved value migrates", async () => {
+    // First launch suggestion from device locale (both settings).
+    let ictx = makeContext({ lang: "en-CA" });
     load(ictx, "i18n.js");
+    assert.strictEqual(ictx.I18N.getLanguage(), "en");
+    assert.strictEqual(ictx.I18N.getMarket(), "ca");
     assert.strictEqual(ictx.I18N.getLang(), "en");
     assert.strictEqual(ictx.I18N.t("buy_btn"), "Got it!");
-    ictx.I18N.toggleLang();
-    assert.strictEqual(ictx.I18N.getLang(), "fr-CA");
-    ictx.I18N.toggleLang();
-    assert.strictEqual(ictx.I18N.getLang(), "pt-BR");
-    assert.strictEqual(storage.getItem("tio_do_estoque_lang"), "pt-BR");
-    // New session, browser in English, saved choice (PT) must win.
-    ictx = makeContext({ lang: "en-US", storage });
-    load(ictx, "i18n.js");
-    assert.strictEqual(ictx.I18N.getLang(), "pt-BR");
+    // Tiago case: Portuguese interface, Canada market (CA$, no NFC-e).
+    ictx.I18N.setLang("pt");
+    assert.strictEqual(ictx.I18N.getLanguage(), "pt");
+    assert.strictEqual(ictx.I18N.getMarket(), "ca", "language change must not move market");
+    assert.strictEqual(ictx.I18N.getCurrency(), "CAD");
+    assert.strictEqual(ictx.I18N.isBrazilMarket(), false);
     assert.strictEqual(ictx.I18N.t("buy_btn"), "Comprei!");
-    // PT browser without saved choice -> PT.
-    const ictx2 = makeContext({ lang: "pt-BR" });
-    load(ictx2, "i18n.js");
-    assert.strictEqual(ictx2.I18N.getLang(), "pt-BR");
-    // Quebec French browser without saved choice -> fr-CA; currency by market.
-    const ictx3 = makeContext({ lang: "fr-CA" });
-    load(ictx3, "i18n.js");
-    assert.strictEqual(ictx3.I18N.getLang(), "fr-CA");
-    assert.strictEqual(ictx3.I18N.getCurrency(), "CAD");
-    assert.strictEqual(ictx3.I18N.getCurrency("pt-BR"), "BRL");
-    assert.ok(ictx3.I18N.formatMoney(4.99, "fr-CA").includes("4,99"));
-    assert.ok(ictx3.I18N.formatMoney(4.99, "pt-BR").includes("R$"));
-    // US market: en-US detection, USD, US date/number formatting, toggle keeps US.
-    const ictxUS = makeContext({ lang: "en-US" });
-    load(ictxUS, "i18n.js");
-    assert.strictEqual(ictxUS.I18N.getLang(), "en-US");
-    assert.strictEqual(ictxUS.I18N.getLocale(), "en-US");
-    assert.strictEqual(ictxUS.I18N.getCurrency(), "USD");
-    assert.strictEqual(ictxUS.I18N.formatMoney(4.99), "$4.99");
-    assert.ok(ictxUS.I18N.t("price_paid_label").includes("US$"));
-    assert.ok(!ictxUS.I18N.t("paywall_demo_item1").includes("CA$"));
-    assert.deepStrictEqual(Object.keys(ictxUS.I18N.TRANSLATIONS["en-US"]).sort(), Object.keys(ictxUS.I18N.TRANSLATIONS.en).sort());
-    ictxUS.I18N.toggleLang();
-    assert.strictEqual(ictxUS.I18N.getLang(), "fr-CA");
-    ictxUS.I18N.toggleLang();
-    assert.strictEqual(ictxUS.I18N.getLang(), "pt-BR");
-    ictxUS.I18N.toggleLang();
-    assert.strictEqual(ictxUS.I18N.getLang(), "en-US");
-    // Paywall display price follows the market.
-    const pctx = makeContext({ lang: "en-US" });
+    assert.strictEqual(ictx.I18N.t("app_title"), "Entry in my Pantry");
+    // Market change alone: Brazil features/price identity, language stays PT.
+    ictx.I18N.setMarket("br");
+    assert.strictEqual(ictx.I18N.getLanguage(), "pt");
+    assert.strictEqual(ictx.I18N.getCurrency(), "BRL");
+    assert.strictEqual(ictx.I18N.isBrazilMarket(), true);
+    assert.strictEqual(ictx.I18N.t("app_title"), "Tio do Estoque");
+    // English interface + Brazil market; French interface + US market.
+    ictx.I18N.setLang("en");
+    assert.strictEqual(ictx.I18N.getMarket(), "br");
+    ictx.I18N.setMarket("us"); ictx.I18N.setLang("fr");
+    assert.strictEqual(ictx.I18N.getLanguage(), "fr");
+    assert.strictEqual(ictx.I18N.getMarket(), "us");
+    assert.strictEqual(ictx.I18N.getCurrency(), "USD");
+    assert.strictEqual(ictx.I18N.formatMoney(4.99), "$4.99");
+    // Toggle cycles language only.
+    ictx.I18N.toggleLang();
+    assert.strictEqual(ictx.I18N.getLanguage(), "pt");
+    assert.strictEqual(ictx.I18N.getMarket(), "us");
+    // Quebec market formats fr-CA/CAD whatever the language.
+    ictx.I18N.setMarket("qc");
+    assert.strictEqual(ictx.I18N.getLocale(), "fr-CA");
+    assert.ok(ictx.I18N.formatMoney(4.99).includes("4,99"));
+    assert.strictEqual(ictx.I18N.getCurrency("br"), "BRL");
+    assert.ok(ictx.I18N.formatMoney(4.99, "br").includes("R$"));
+    // Legacy migration: saved pt-BR seeds pt+br; en-US seeds en+us.
+    const legacyPt = makeLocalStorage(); legacyPt.setItem("tio_do_estoque_lang", "pt-BR");
+    const lctx = makeContext({ lang: "en-CA", storage: legacyPt }); load(lctx, "i18n.js");
+    assert.strictEqual(lctx.I18N.getLanguage(), "pt");
+    assert.strictEqual(lctx.I18N.getMarket(), "br");
+    const legacyUs = makeLocalStorage(); legacyUs.setItem("tio_do_estoque_lang", "en-US");
+    const uctx = makeContext({ lang: "pt-BR", storage: legacyUs }); load(uctx, "i18n.js");
+    assert.strictEqual(uctx.I18N.getLanguage(), "en");
+    assert.strictEqual(uctx.I18N.getMarket(), "us");
+    // Device suggestions: fr-CA -> fr+qc; en-US -> en+us; pt-BR -> pt+br.
+    for (const [nav, language, market] of [["fr-CA", "fr", "qc"], ["en-US", "en", "us"], ["pt-BR", "pt", "br"]]) {
+      const c = makeContext({ lang: nav }); load(c, "i18n.js");
+      assert.strictEqual(c.I18N.getLanguage(), language, nav);
+      assert.strictEqual(c.I18N.getMarket(), market, nav);
+    }
+    // Paywall price + free limit follow MARKET, not language.
+    const pctx = makeContext({ lang: "en-CA" });
     load(pctx, "i18n.js"); load(pctx, "paywall.js");
-    assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "US$ 9.99");
-    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("en"), "CA$ 4.99");
-    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("pt-BR"), "R$ 9,90");
-    assert.strictEqual(pctx.PantryPaywall.BillingService.priceLabel, "US$ 9.99");
-    // Scanner prompt covers US receipts (sales tax/deposits) and name language.
+    pctx.I18N.setLang("pt");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "CA$ 4.99", "PT language in Canada pays CA$");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("br"), "R$ 9,90");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("us"), "US$ 9.99");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("qc"), "4,99 $");
+    assert.deepStrictEqual(
+      JSON.parse(JSON.stringify(pctx.PantryPaywall.FREE_LIMITS_BY_MARKET)),
+      { br: 60, ca: 60, us: 60, qc: 60 });
+    assert.strictEqual(pctx.PantryPaywall.getFreeLimit("ca"), 60);
+    // Changing the per-market number is enough (100 test) — rule unchanged.
+    pctx.PantryPaywall.FREE_LIMITS_BY_MARKET.br = 100;
+    assert.strictEqual(pctx.PantryPaywall.getFreeLimit("br"), 100);
+    assert.strictEqual(pctx.PantryPaywall.remainingFreeSlots(60, false, "br"), 40);
+    assert.strictEqual(pctx.PantryPaywall.canAddNewCatalogItem(60, false, "ca"), false);
     const scannerSrc = read("scanner-camera.js");
     assert.ok(scannerSrc.includes("sales tax"), "US sales tax excluded");
     assert.ok(scannerSrc.includes("bottle/container deposits"), "deposits excluded");
     assert.ok(scannerSrc.includes("Kroger"), "US chains in prompt");
-    // Imperial units available and normalized.
     assert.ok(read("index.html").includes('data-unit="lb"'), "lb pill");
     assert.ok(read("script.js").includes("unit === 'gal'"), "gal normalization");
+    assert.ok(read("index.html").includes('id="marketSelect"'), "market selector separate from language");
+    assert.ok(read("script.js").includes("isBrazilMarket"), "NFC-e visibility by market");
   });
 
   console.log("double-tap guard (extracted from script.js)");
@@ -582,6 +620,31 @@ const item = (over = {}) => ({
     assert.strictEqual(res.ok, true); assert.strictEqual(res.simulated, false);
     assert.strictEqual(pw.getEntitlement(storage).source, "google-play");
   });
+  await test("active/blocked assignment: user choice preserved, unlock frees all", async () => {
+    const pctx = makeContext(); load(pctx, "paywall.js");
+    const pw = pctx.PantryPaywall;
+    const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: "i" + i, name: "item " + i, updated_at: i }));
+    const assigned = pw.assignFreeActive(mk(100), false, 60);
+    assert.strictEqual(pw.countActiveItems(assigned, false), 60);
+    assert.strictEqual(pw.countBlockedItems(assigned, false), 40);
+    // Archive one active + activate a chosen blocked: exactly the choice.
+    const archived = assigned.find((i) => i.free_active === true);
+    archived.free_active = false; archived.free_archived = true;
+    const chosen = assigned.find((i) => i.free_active === false && i.id !== archived.id);
+    chosen.free_active = true;
+    const again = pw.assignFreeActive(assigned, false, 60);
+    assert.strictEqual(again.find((i) => i.id === archived.id).free_active, false, "archived never auto-promoted");
+    assert.strictEqual(again.find((i) => i.id === chosen.id).free_active, true);
+    assert.strictEqual(pw.countActiveItems(again, false), 60);
+    // Unlock: everything usable instantly, no data rewrite needed.
+    assert.strictEqual(pw.countActiveItems(again, true), 100);
+    assert.strictEqual(pw.countBlockedItems(again, true), 0);
+    assert.strictEqual(pw.offerStage(60, false, { first: 1 }, 40), "limit");
+    // Raising a market limit promotes limit-blocked items, never archived.
+    const raised = pw.assignFreeActive(again, false, 100, { promoteBlocked: true });
+    assert.strictEqual(raised.find((i) => i.id === archived.id).free_active, false);
+    assert.strictEqual(pw.countActiveItems(raised, false), 99);
+  });
   await test("guard only on new catalog items; scanner locked; backup untouched", async () => {
     const src = read("script.js");
     assert.ok(src.includes("guardNewCatalogItem(existing)"), "creation paths guarded");
@@ -690,9 +753,12 @@ const item = (over = {}) => ({
     assert.ok(src.includes("remainingFreeSlots"), "free import respects catalog limit");
     const ictx = makeContext({ lang: "pt-BR" }); load(ictx, "i18n.js");
     assert.ok(ictx.I18N.t("nfce_heading").includes("grátis"));
-    assert.ok(ictx.I18N.t("paywall_body", { limit: 60 }).includes("NFC-e"));
-    assert.ok(ictx.I18N.t("paywall_body", { limit: 60 }).includes("grátis"));
-    assert.ok(ictx.I18N.t("paywall_byok_note").includes("grátis"));
+    assert.ok(ictx.I18N.t("paywall_body_br", { limit: 60 }).includes("NFC-e"));
+    assert.ok(ictx.I18N.t("paywall_body_br", { limit: 60 }).includes("grátis"));
+    assert.ok(ictx.I18N.t("paywall_body_br", { limit: 60 }).includes("bloqueados"));
+    assert.ok(!ictx.I18N.t("paywall_body", { limit: 60 }).includes("NFC-e"),
+      "generic body (non-Brazil market) must not promise NFC-e");
+    assert.ok(ictx.I18N.t("paywall_byok_note_br").includes("grátis"));
     assert.ok(read("index.html").includes('id="nfcePanel"'), "nfce panel present");
     assert.ok(read("sw.js").includes("./nfce.js"), "nfce cached offline");
     const kb = JSON.parse(read("support-kb.json"));
@@ -700,8 +766,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v14; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v14"));
+  await test("sw cache bumped to v15; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v15"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");

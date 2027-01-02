@@ -983,3 +983,10 @@ body {
 .paywall-price{font-weight:700;font-size:1.05rem;margin:6px 0}
 .paywall-demo{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:10px 0}
 .paywall-demo ul{margin:6px 0;padding-left:18px}
+
+/* Language (interface) and country/market are separate settings. */
+.header-setting{display:flex;flex-direction:column;gap:2px;font-size:.68rem;font-weight:700;color:#475569}
+.header-setting select{max-width:132px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a}
+.blocked-item{opacity:.92;border-style:dashed}
+.suggestion-activate-btn,.suggestion-archive-btn{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;min-height:44px;font-size:.88rem;cursor:pointer}
+@media (max-width:560px){.app-header{flex-wrap:wrap}.header-settings{margin-left:auto}.header-setting select{max-width:118px}}

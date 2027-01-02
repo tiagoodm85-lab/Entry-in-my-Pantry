@@ -2,13 +2,19 @@
  * @fileoverview Freemium entitlement + billing layer (hybrid model approved
  * 2026-12-31 after market research).
  *
- * Free forever: unlimited shopping list, up to 60 catalog items, and
- * backup/export/import/delete always free. In Brazil, NFC-e QR receipt
- * reading is also FREE in the basic plan (decision 2027-01-01: never charge
- * for what the local competitor gives away). One-time unlock (test price
- * CA$ 4.99, localized manually per market) removes the catalog limit and
- * enables history/prices plus the BYOK photo receipt scanner. Hitting the limit only blocks adding a
- * NEW catalog item — existing data is never read-only or held hostage.
+ * Free forever: unlimited shopping list, up to 60 ACTIVE items at a time,
+ * and backup/export/import/delete always free. In the Brazil MARKET, NFC-e
+ * QR receipt reading is also FREE in the basic plan (decision 2027-01-01:
+ * never charge for what the local competitor gives away). One-time unlock
+ * (localized manually per market) frees every item and enables
+ * history/prices plus the BYOK photo receipt scanner.
+ *
+ * Backup loophole closed (2027-01-01): restoring a backup with >60 items
+ * keeps EVERY item visible in catalog/history and exportable, but only 60
+ * stay active/usable in the list at once (`free_active`). Extras stay
+ * visible yet blocked until the user archives/deletes active items to free
+ * slots and activates chosen ones, or unlocks (all free instantly).
+ * Nothing is deleted and the app is never wholly read-only.
  *
  * Billing: on native (Capacitor) it calls the PantryBilling plugin over
  * Google Play Billing; no real charge happens until that plugin is enabled
@@ -18,8 +24,20 @@
 (function (global) {
   "use strict";
 
-  var FREE_CATALOG_LIMIT = 60;
-  var WARN_THRESHOLD = Math.ceil(FREE_CATALOG_LIMIT * 0.8); // 48
+  // Free ACTIVE-item limit is per-MARKET configuration (decision
+  // 2027-01-01): Canada/Quebec 60; Brazil and US keep 60 for now, with 100
+  // as a registered pending test — changing a number here is enough, the
+  // active/blocked rule itself does not change.
+  var FREE_LIMITS_BY_MARKET = { br: 60, ca: 60, us: 60, qc: 60 };
+  var FREE_CATALOG_LIMIT = FREE_LIMITS_BY_MARKET.ca; // Canada default/compat
+  function getFreeLimit(market) {
+    var key = market || (global.I18N && global.I18N.getMarket ? global.I18N.getMarket() : "ca");
+    var legacy = { "pt-BR": "br", en: "ca", "en-US": "us", "fr-CA": "qc" };
+    var limit = FREE_LIMITS_BY_MARKET[key] || FREE_LIMITS_BY_MARKET[legacy[key]];
+    return Number(limit) > 0 ? Number(limit) : FREE_CATALOG_LIMIT;
+  }
+  function warnThreshold(market) { return Math.ceil(getFreeLimit(market) * 0.8); }
+  var WARN_THRESHOLD = warnThreshold("ca");
   var PRODUCT_ID = "pantry_unlock_full";
   var PRICE_LABEL = "CA$ 4.99";
   // Display label per market. Final localized prices are set in Google Play
@@ -27,9 +45,12 @@
   // price US$ 9.99 decided 2027-01-01, with a cheaper launch promotion to
   // be defined; shown as US$ 9.99 test label). Brazil launch price
   // R$ 9,90 decided 2027-01-01 (full price planned R$ 14,90).
-  var PRICE_LABELS = { "pt-BR": "R$ 9,90", "en": "CA$ 4.99", "en-US": "US$ 9.99", "fr-CA": "4,99 $" };
-  function getPriceLabel(lang) {
-    var key = lang || (global.I18N && global.I18N.getLang ? global.I18N.getLang() : "en");
+  // Price follows the MARKET (br/ca/us/qc), never the interface language.
+  // Legacy language codes are still accepted as arguments for old callers.
+  var PRICE_LABELS = { br: "R$ 9,90", ca: "CA$ 4.99", us: "US$ 9.99", qc: "4,99 $",
+    "pt-BR": "R$ 9,90", en: "CA$ 4.99", "en-US": "US$ 9.99", "fr-CA": "4,99 $" };
+  function getPriceLabel(market) {
+    var key = market || (global.I18N && global.I18N.getMarket ? global.I18N.getMarket() : "ca");
     return PRICE_LABELS[key] || PRICE_LABEL;
   }
   var ENTITLEMENT_KEY = "tio_do_estoque_unlock_v1";
@@ -73,26 +94,84 @@
     return ent;
   }
 
-  /** New catalog items are the only thing the free tier limits. */
-  function canAddNewCatalogItem(catalogCount, unlocked) {
+  /** Only ACTIVE items count against the free limit. */
+  function isItemActive(item, unlocked) {
+    if (!item || item.is_deleted) return false;
     if (unlocked) return true;
-    return Number(catalogCount || 0) < FREE_CATALOG_LIMIT;
+    return item.free_active !== false;
   }
-
-  function remainingFreeSlots(catalogCount, unlocked) {
+  function countActiveItems(items, unlocked) {
+    return (items || []).filter(function (it) { return isItemActive(it, unlocked); }).length;
+  }
+  function countBlockedItems(items, unlocked) {
+    if (unlocked) return 0;
+    return (items || []).filter(function (it) {
+      return it && !it.is_deleted && it.free_active === false;
+    }).length;
+  }
+  function canAddNewCatalogItem(activeCount, unlocked, market) {
+    if (unlocked) return true;
+    return Number(activeCount || 0) < getFreeLimit(market);
+  }
+  function remainingFreeSlots(activeCount, unlocked, market) {
     if (unlocked) return Infinity;
-    return Math.max(0, FREE_CATALOG_LIMIT - Number(catalogCount || 0));
+    return Math.max(0, getFreeLimit(market) - Number(activeCount || 0));
+  }
+  /**
+   * Assigns free_active flags so at most `limit` non-deleted items are
+   * active. Priority: explicitly active first, then pending/in-cart, stock,
+   * minimum configured, most recently updated, then input order — so a
+   * restored shopping list keeps working. Extras keep every field and stay
+   * visible; only usability in the list is blocked. Pure: returns copies.
+   */
+  function assignFreeActive(items, unlocked, limit, options) {
+    var cap = Number(limit) > 0 ? Number(limit) : getFreeLimit();
+    var list = (items || []).map(function (it) { return Object.assign({}, it); });
+    if (unlocked) {
+      list.forEach(function (it) {
+        if (!it.is_deleted) { it.free_active = true; it.free_archived = false; }
+      });
+      return list;
+    }
+    var ranked = list.map(function (it, idx) { return { it: it, idx: idx }; })
+      .filter(function (x) { return !x.it.is_deleted; })
+      .sort(function (a, b) {
+        var score = function (it) {
+          return (it.free_active === true ? 16 : 0)
+            + (it.list_status === "pending" || it.list_status === "in_cart" ? 8 : 0)
+            + (Number(it.current_qty) > 0 ? 4 : 0)
+            + (Number(it.min_qty) > 0 ? 2 : 0);
+        };
+        var d = score(b.it) - score(a.it);
+        if (d) return d;
+        d = (Number(b.it.updated_at) || 0) - (Number(a.it.updated_at) || 0);
+        return d || (a.idx - b.idx);
+      });
+    // Explicitly blocked/archived items are never auto-promoted: the user
+    // chooses which items use the free slots. Unflagged items (legacy data
+    // or a backup without flags) fill the remaining slots by priority.
+    var slots = cap;
+    var promoteBlocked = Boolean(options && options.promoteBlocked);
+    ranked.forEach(function (x) {
+      if (x.it.free_active === false && (x.it.free_archived || !promoteBlocked)) return;
+      x.it.free_active = slots > 0;
+      if (x.it.free_active) x.it.free_archived = false;
+      if (slots > 0) slots--;
+    });
+    list.forEach(function (it) { if (it.is_deleted) it.free_active = false; });
+    return list;
   }
 
   /**
    * Which dismissible offer (if any) should show now.
    * Stages: "first" (first session), "warn80" (>=80% of limit),
-   * "limit" (at/over limit). Each stage shows at most once until dismissed
-   * flag is recorded; the limit stage may re-show on a blocked attempt.
+   * "limit" (at/over limit, or blocked extras exist). Each stage shows at
+   * most once until dismissed; the limit stage may re-show on a blocked try.
    */
-  function offerStage(catalogCount, unlocked, flags) {
+  function offerStage(activeCount, unlocked, flags, blockedCount) {
     if (unlocked) return null;
-    var count = Number(catalogCount || 0);
+    var count = Number(activeCount || 0);
+    if (Number(blockedCount || 0) > 0) return "limit";
     var seen = flags || {};
     if (count >= FREE_CATALOG_LIMIT) return "limit";
     if (count >= WARN_THRESHOLD && !seen.warn80) return "warn80";
@@ -194,6 +273,8 @@
 
   var api = {
     FREE_CATALOG_LIMIT: FREE_CATALOG_LIMIT,
+    FREE_LIMITS_BY_MARKET: FREE_LIMITS_BY_MARKET,
+    getFreeLimit: getFreeLimit,
     WARN_THRESHOLD: WARN_THRESHOLD,
     PRODUCT_ID: PRODUCT_ID,
     PRICE_LABEL: PRICE_LABEL,
@@ -205,6 +286,10 @@
     setUnlocked: setUnlocked,
     canAddNewCatalogItem: canAddNewCatalogItem,
     remainingFreeSlots: remainingFreeSlots,
+    isItemActive: isItemActive,
+    countActiveItems: countActiveItems,
+    countBlockedItems: countBlockedItems,
+    assignFreeActive: assignFreeActive,
     offerStage: offerStage,
     getOfferFlags: getOfferFlags,
     markOfferSeen: markOfferSeen,

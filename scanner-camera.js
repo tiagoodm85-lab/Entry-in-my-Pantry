@@ -167,10 +167,11 @@
    * @returns {string} System/user prompt for Gemini Vision.
    */
   function buildReceiptPrompt() {
-    var lang = (typeof window !== "undefined" && window.I18N && window.I18N.getLang)
-      ? window.I18N.getLang() : "pt-BR";
-    var nameLang = lang === "fr-CA" ? "Quebec French (e.g., Lait, Fromage, Tomate)"
-      : (lang === "en" || lang === "en-US") ? "English (e.g., Milk, Cheese, Tomato)"
+    // Product names follow the interface LANGUAGE; market is separate.
+    var lang = (typeof window !== "undefined" && window.I18N && window.I18N.getLanguage)
+      ? window.I18N.getLanguage() : "pt";
+    var nameLang = lang === "fr" ? "Quebec French (e.g., Lait, Fromage, Tomate)"
+      : lang === "en" ? "English (e.g., Milk, Cheese, Tomato)"
       : "Portuguese (e.g., Leite, Queijo, Tomate)";
     return [
       "You are an expert grocery receipt parser for Canadian, US and Brazilian supermarkets",

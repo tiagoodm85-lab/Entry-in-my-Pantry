@@ -1,9 +1,11 @@
 /**
- * @fileoverview Quadrilingual market (PT-BR / EN-CA / EN-US / FR-CA) internationalization module for Entry in my Pantry.
- * @architecture Pure Vanilla JS global (`window.I18N`) with zero build steps. Persists the
- * active language in `localStorage` under `tio_do_estoque_lang`, translates static DOM
- * nodes via `data-i18n` / `data-i18n-placeholder` / `data-i18n-title`, and exposes a `t()`
- * helper for dynamic strings rendered by `script.js` and `support-widget.js`.
+ * @fileoverview Language + market internationalization for Entry in my Pantry.
+ * @architecture Pure Vanilla JS global (`window.I18N`) with zero build steps.
+ * LANGUAGE (pt/en/fr) only translates the interface. MARKET (br/ca/us/qc)
+ * separately defines currency, unlock price, date/number formats and features
+ * (NFC-e only in the Brazil market). Both are suggested from the device locale
+ * on first launch, then persisted and changed independently. Legacy saved
+ * values (pt-BR/en/en-US/fr-CA) migrate smoothly to the pair.
  */
 (function (global) {
     "use strict";
@@ -12,7 +14,13 @@
     // CONSTANTS & TRANSLATION DICTIONARY
     // =========================================================================
     const STORAGE_KEY_LANG = "tio_do_estoque_lang";
-    const SUPPORTED_LANGS = ["pt-BR", "en", "en-US", "fr-CA"];
+    const STORAGE_KEY_MARKET = "tio_do_estoque_market";
+    const SUPPORTED_LANGS = ["pt-BR", "en", "fr-CA"];
+    const SUPPORTED_LANGUAGES = ["pt", "en", "fr"];
+    const SUPPORTED_MARKETS = ["br", "ca", "us", "qc"];
+    const LANG_CODE_BY_LANGUAGE = { pt: "pt-BR", en: "en", fr: "fr-CA" };
+    const LANGUAGE_BY_LANG_CODE = { "pt-BR": "pt", en: "en", "en-US": "en", "fr-CA": "fr" };
+    const MARKET_BY_LEGACY_LANG = { "pt-BR": "br", en: "ca", "en-US": "us", "fr-CA": "qc" };
 
     const TRANSLATIONS = {
         "pt-BR": {
@@ -50,7 +58,7 @@
             save_btn: "Salvar",
             cancel_btn: "Cancelar",
             modal_buy_title: "Comprei: {name}",
-            price_paid_label: "Valor Pago (R$)",
+            price_paid_label: "Valor pago",
             package_size_label: "Tamanho / Peso da Embalagem",
             unit_cost_preview: "Custo unitário: {price} / {unit}",
             market_label: "Mercado",
@@ -61,7 +69,8 @@
             only_promo_next_label: "🎯 Comprar só na promo (próximas vezes)",
             save_to_cart_btn: "Salvar no Carrinho",
             checkout_title: "Finalizar Compra",
-            checkout_helper: "Confirme quantas Unidades físicas entrarão na despensa. Cupom NFC-e você lê grátis na aba Despensa (QR Code, sem chave); a foto do recibo usa sua própria chave de API (BYOK) e faz parte do desbloqueio.",
+            checkout_helper: "Confirme quantas Unidades físicas entrarão na despensa ou use a foto do recibo com sua própria chave de API (BYOK), que faz parte do desbloqueio.",
+            checkout_helper_br: "Confirme quantas Unidades físicas entrarão na despensa. Cupom NFC-e você lê grátis na aba Despensa (QR Code, sem chave); a foto do recibo usa sua própria chave de API (BYOK) e faz parte do desbloqueio.",
             scan_receipt_btn: "📷 Escanear Recibo",
             byok_key_label: "Chave API Gemini (salva só neste aparelho):",
             store_in_pantry_btn: "Guardar na Despensa",
@@ -122,7 +131,7 @@
             backup_mode_replace_short: "substituir",
             backup_mode_merge_short: "mesclar",
             backup_restored_status: "✓ Backup restaurado ({count} itens aplicados, {skipped} ignorados por já estarem mais novos, modo: {mode}).",
-            backup_limit_skipped: " {count} item(ns) novo(s) não entraram pelo limite gratuito de {limit} itens ao mesclar — use Substituir para restaurar seu backup inteiro ou desbloqueie.",
+            backup_limit_skipped: " {count} item(ns) novo(s) não entraram ao mesclar porque os {limit} itens ativos gratuitos já estão em uso. Em Substituir, todos entram e ficam visíveis, mas só {limit} ficam ativos de uma vez.",
             backup_reminder: "💾 Faz tempo que você não exporta um backup. Exporte um JSON para não perder seus dados se trocar de aparelho.",
             backup_invalid_file: "Arquivo de backup inválido.",
             err_pantry_name_required: "Informe o nome do item para cadastrar na despensa.",
@@ -167,16 +176,18 @@
             receipt_new_badge: "novo",
             receipt_matched_badge: "já no catálogo",
             paywall_title: "Desbloqueie o Tio do Estoque completo",
-            paywall_body: "Grátis para sempre: lista ilimitada, até {limit} itens no catálogo, leitura de cupom NFC-e pelo QR Code (sem chave, nos estados automáticos) e backup/exportação sempre grátis. O desbloqueio único — pagamento uma vez só, sem assinatura — libera itens ilimitados, histórico/preços e a foto do recibo com sua chave (BYOK).",
+            paywall_body: "Grátis para sempre: lista ilimitada, até {limit} itens ativos de uma vez e backup/exportação sempre grátis. Se um backup tiver mais itens, todos ficam visíveis no catálogo/histórico, mas só {limit} podem ser usados na lista; os excedentes ficam bloqueados até você arquivar/excluir ativos ou desbloquear. O desbloqueio único — pagamento uma vez só, sem assinatura — libera todos os itens, histórico/preços e a foto do recibo com sua chave (BYOK).",
+            paywall_body_br: "Grátis para sempre: lista ilimitada, até {limit} itens ativos de uma vez, leitura de cupom NFC-e pelo QR Code (sem chave, nos estados automáticos) e backup/exportação sempre grátis. Se um backup tiver mais itens, todos ficam visíveis no catálogo/histórico, mas só {limit} podem ser usados na lista; os excedentes ficam bloqueados até você arquivar/excluir ativos ou desbloquear. O desbloqueio único — pagamento uma vez só, sem assinatura — libera todos os itens, histórico/preços e a foto do recibo com sua chave (BYOK).",
             paywall_price: "Desbloqueio único: {price} (sem assinatura)",
-            paywall_byok_note: "A leitura NFC-e é grátis e não usa chave: o app consulta a SEFAZ do estado pelo QR Code do cupom. Só a foto do recibo usa sua própria chave de API do Gemini (BYOK), com eventuais custos da API por sua conta.",
+            paywall_byok_note: "A foto do recibo usa sua própria chave de API do Gemini (BYOK), com eventuais custos da API por sua conta.",
+            paywall_byok_note_br: "A leitura NFC-e é grátis e não usa chave: o app consulta a SEFAZ do estado pelo QR Code do cupom. Só a foto do recibo usa sua própria chave de API do Gemini (BYOK), com eventuais custos da API por sua conta.",
             paywall_unlock_btn: "Desbloquear por {price}",
             paywall_restore_btn: "Restaurar compra",
             paywall_later_btn: "Agora não",
             paywall_demo_title: "Veja como a leitura do cupom funciona (exemplo):",
-            paywall_demo_item1: "Leite integral — 2 un. — R$ 3,49",
-            paywall_demo_item2: "Arroz branco — 1 un. — R$ 5,99",
-            paywall_demo_item3: "Café torrado — 1 un. — R$ 8,49",
+            paywall_demo_item1: "Leite integral — 2 un. — {price}",
+            paywall_demo_item2: "Arroz branco — 1 un. — {price}",
+            paywall_demo_item3: "Café torrado — 1 un. — {price}",
             paywall_demo_hint: "Você confere e edita cada linha antes de guardar na despensa.",
             paywall_simulation_note: "Versão de teste na web: o desbloqueio aqui é uma simulação, sem cobrança.",
             paywall_unlocked_ok: "✓ Desbloqueado! Itens ilimitados, histórico/preços e foto do recibo liberados.",
@@ -186,7 +197,7 @@
             paywall_billing_unavailable: "A compra ainda não está disponível nesta versão. Seus dados e o uso gratuito continuam normalmente.",
             paywall_offer_first: "Você está usando a versão gratuita: lista ilimitada, até {limit} itens no catálogo e leitura de cupom NFC-e grátis. Desbloqueie para itens ilimitados + histórico/preços + foto do recibo.",
             paywall_offer_warn80: "Seu catálogo está em {count} de {limit} itens gratuitos. Desbloqueie para não parar nos {limit}.",
-            paywall_offer_limit: "Você chegou aos {limit} itens gratuitos do catálogo. Tudo que já está no app continua seu: lista, estoque, backup e exclusão seguem grátis. Para adicionar itens novos, desbloqueie.",
+            paywall_offer_limit: "Você está usando os {limit} itens ativos gratuitos. Itens excedentes continuam visíveis no catálogo/histórico, mas bloqueados para a lista até você arquivar/excluir ativos ou desbloquear. Backup e exclusão seguem grátis.",
             paywall_offer_cta: "Ver desbloqueio",
             paywall_dismiss: "Dispensar",
             paywall_scanner_locked: "🔒 Foto do recibo BYOK (desbloqueio)",
@@ -206,7 +217,25 @@
             nfce_err_generic: "Não consegui ler o cupom: {error}",
             nfce_camera_unsupported: "Este navegador não lê QR pela câmera. Cole a URL do QR Code ou a chave de 44 dígitos.",
             nfce_camera_denied: "Câmera não liberada. Cole a URL do QR Code ou a chave de 44 dígitos.",
-            receipt_import_partial: "✓ {count} item(ns) guardado(s). {skipped} item(ns) novo(s) ficaram de fora pelo limite gratuito do catálogo — desbloqueie para itens ilimitados."
+            receipt_import_partial: "✓ {count} item(ns) guardado(s). {skipped} item(ns) ficaram de fora porque os itens ativos gratuitos já estão em uso — arquive/exclua ativos, ative os que você quer usar ou desbloqueie.",
+            settings_language_label: "Idioma",
+            settings_market_label: "País/mercado",
+            market_option_br: "Brasil",
+            market_option_ca: "Canadá",
+            market_option_us: "Estados Unidos",
+            market_option_qc: "Quebec (francês)",
+            active_item_badge: "Ativo",
+            blocked_item_badge: "Bloqueado no grátis",
+            blocked_items_heading: "🔒 Itens visíveis, mas bloqueados no grátis ({count})",
+            blocked_items_helper: "Eles continuam no catálogo e no histórico, e entram no backup. Para usar um deles na lista, arquive ou exclua um item ativo para liberar vaga — ou desbloqueie para liberar todos.",
+            archive_item_btn: "Arquivar",
+            activate_item_btn: "Ativar",
+            activate_item_title: "Usar uma vaga gratuita neste item",
+            archive_item_title: "Arquivar para liberar uma vaga gratuita",
+            blocked_item_action: "🔒 Bloqueado",
+            item_blocked_alert: "\"{name}\" está visível no catálogo/histórico, mas bloqueado no plano grátis. Arquive ou exclua um item ativo para liberar vaga e ative este item, ou desbloqueie para liberar todos.",
+            backup_active_blocked_status: " {active} item(ns) ficaram ativos e {blocked} visíveis, mas bloqueados para a lista no plano grátis (limite de {limit} ativos de uma vez).",
+            paywall_usage_active: "{count}/{limit} itens ativos gratuitos"
         },
         en: {
             app_title: "Entry in my Pantry",
@@ -243,7 +272,7 @@
             save_btn: "Save",
             cancel_btn: "Cancel",
             modal_buy_title: "Bought: {name}",
-            price_paid_label: "Price Paid (CA$)",
+            price_paid_label: "Price paid",
             package_size_label: "Package Size / Weight",
             unit_cost_preview: "Unit cost: {price} / {unit}",
             market_label: "Store",
@@ -254,7 +283,8 @@
             only_promo_next_label: "🎯 Buy on sale only (next trips)",
             save_to_cart_btn: "Save to Cart",
             checkout_title: "Finish Shopping",
-            checkout_helper: "Confirm how many physical Units enter your pantry or use the receipt scanner (BYOK — Bring Your Own Key).",
+            checkout_helper: "Confirm how many physical Units enter your pantry or use the receipt photo scanner with your own API key (BYOK), part of the unlock.",
+            checkout_helper_br: "Confirm how many physical Units enter your pantry. In the Brazil market, NFC-e QR receipt reading is free in the Pantry tab (no key); the receipt photo uses your own API key (BYOK) and is part of the unlock.",
             scan_receipt_btn: "📷 Scan Receipt",
             byok_key_label: "Gemini API Key (stored only on this device):",
             store_in_pantry_btn: "Store in Pantry",
@@ -315,7 +345,7 @@
             backup_mode_replace_short: "replace",
             backup_mode_merge_short: "merge",
             backup_restored_status: "✓ Backup restored ({count} items applied, {skipped} skipped because current data is newer, mode: {mode}).",
-            backup_limit_skipped: " {count} new item(s) were left out by the {limit}-item free limit while merging — use Replace to restore your whole backup, or unlock.",
+            backup_limit_skipped: " {count} new item(s) were left out while merging because all {limit} free active items are already in use. With Replace, everything is restored and visible, but only {limit} stay active at a time.",
             backup_reminder: "💾 It has been a while since your last backup export. Export a JSON backup so you do not lose your data if you switch devices.",
             backup_invalid_file: "Invalid backup file.",
             err_pantry_name_required: "Enter the item name to add it to the pantry.",
@@ -360,16 +390,18 @@
             receipt_new_badge: "new",
             receipt_matched_badge: "already in catalog",
             paywall_title: "Unlock the full Pantry",
-            paywall_body: "Free forever: unlimited shopping list, up to {limit} catalog items, and backup/export always free. The one-time unlock removes the item limit and enables the receipt scanner.",
+            paywall_body: "Free forever: unlimited shopping list, up to {limit} active items at a time, and backup/export always free. If a backup has more items, they all stay visible in the catalog/history, but only {limit} can be used in the list until you archive/delete active items or unlock. The one-time unlock frees every item and enables history/prices plus the receipt photo scanner with your own key (BYOK).",
+            paywall_body_br: "Free forever: unlimited shopping list, up to {limit} active items at a time, free NFC-e QR receipt reading in the Brazil market (no key, in automatic states), and backup/export always free. If a backup has more items, they all stay visible in the catalog/history, but only {limit} can be used in the list until you archive/delete active items or unlock. The one-time unlock frees every item and enables history/prices plus the receipt photo scanner with your own key (BYOK).",
             paywall_price: "One-time unlock: {price} (no subscription)",
-            paywall_byok_note: "The scanner uses your own Gemini API key (BYOK): the receipt photo is sent to the provider you configure, and any API costs are yours.",
+            paywall_byok_note: "The receipt photo uses your own Gemini API key (BYOK): the photo is sent to the provider you configure, and any API costs are yours.",
+            paywall_byok_note_br: "NFC-e reading is free and uses no key: the app checks the state tax portal from the receipt QR Code. Only the receipt photo uses your own Gemini API key (BYOK), and any API costs are yours.",
             paywall_unlock_btn: "Unlock for {price}",
             paywall_restore_btn: "Restore purchase",
             paywall_later_btn: "Not now",
             paywall_demo_title: "See how the scanner works (sample):",
-            paywall_demo_item1: "Whole milk — 2 units — CA$3.49",
-            paywall_demo_item2: "White rice — 1 unit — CA$5.99",
-            paywall_demo_item3: "Roasted coffee — 1 unit — CA$8.49",
+            paywall_demo_item1: "Whole milk — 2 units — {price}",
+            paywall_demo_item2: "White rice — 1 unit — {price}",
+            paywall_demo_item3: "Roasted coffee — 1 unit — {price}",
             paywall_demo_hint: "You review and edit every line before storing it in your pantry.",
             paywall_simulation_note: "Web test build: unlocking here is a simulation, with no charge.",
             paywall_unlocked_ok: "✓ Unlocked! Unlimited items and scanner enabled.",
@@ -379,7 +411,7 @@
             paywall_billing_unavailable: "Purchasing is not available in this build yet. Your data and free usage keep working as usual.",
             paywall_offer_first: "You are on the free version: unlimited list and up to {limit} catalog items. Unlock for unlimited items + receipt scanner.",
             paywall_offer_warn80: "Your catalog is at {count} of {limit} free items. Unlock so you do not stop at {limit}.",
-            paywall_offer_limit: "You reached the {limit} free catalog items. Everything already in the app stays yours: list, stock, backup and delete remain free. To add new items, unlock.",
+            paywall_offer_limit: "You are using all {limit} free active items. Extra items stay visible in the catalog/history but blocked from the list until you archive/delete active items or unlock. Backup and delete remain free.",
             paywall_offer_cta: "See unlock",
             paywall_dismiss: "Dismiss",
             paywall_scanner_locked: "🔒 Receipt scanner (unlock)",
@@ -399,7 +431,25 @@
             nfce_err_generic: "Could not read the receipt: {error}",
             nfce_camera_unsupported: "This browser cannot scan QR with the camera. Paste the QR Code URL or the 44-digit key.",
             nfce_camera_denied: "Camera not allowed. Paste the QR Code URL or the 44-digit key.",
-            receipt_import_partial: "✓ {count} item(s) saved. {skipped} new item(s) were left out by the free catalog limit — unlock for unlimited items."
+            receipt_import_partial: "✓ {count} item(s) saved. {skipped} item(s) were left out because the free active items are already in use — archive/delete active items, activate the ones you want, or unlock.",
+            settings_language_label: "Language",
+            settings_market_label: "Country/market",
+            market_option_br: "Brazil",
+            market_option_ca: "Canada",
+            market_option_us: "United States",
+            market_option_qc: "Quebec (French)",
+            active_item_badge: "Active",
+            blocked_item_badge: "Blocked on free plan",
+            blocked_items_heading: "🔒 Visible items blocked on the free plan ({count})",
+            blocked_items_helper: "They stay in your catalog and history, and are included in backups. To use one in the list, archive or delete an active item to free a slot — or unlock to free them all.",
+            archive_item_btn: "Archive",
+            activate_item_btn: "Activate",
+            activate_item_title: "Use a free slot for this item",
+            archive_item_title: "Archive to free a free-plan slot",
+            blocked_item_action: "🔒 Blocked",
+            item_blocked_alert: "\"{name}\" is visible in your catalog/history but blocked on the free plan. Archive or delete an active item to free a slot and activate this item, or unlock to free them all.",
+            backup_active_blocked_status: " {active} item(s) stayed active and {blocked} are visible but blocked from the list on the free plan (limit of {limit} active at a time).",
+            paywall_usage_active: "{count}/{limit} free active items"
         },
         "fr-CA": {
             app_title: "Entry in my Pantry",
@@ -436,7 +486,7 @@
             save_btn: "Enregistrer",
             cancel_btn: "Annuler",
             modal_buy_title: "Acheté : {name}",
-            price_paid_label: "Prix payé ($)",
+            price_paid_label: "Prix payé",
             package_size_label: "Format / poids de l’emballage",
             unit_cost_preview: "Coût unitaire : {price} / {unit}",
             market_label: "Épicerie",
@@ -447,7 +497,8 @@
             only_promo_next_label: "🎯 Acheter seulement en aubaine (prochaines fois)",
             save_to_cart_btn: "Enregistrer dans le panier",
             checkout_title: "Terminer l’épicerie",
-            checkout_helper: "Confirmez combien d’unités physiques entrent dans votre garde-manger, ou numérisez votre facture à la caisse (BYOK — votre propre clé d’API).",
+            checkout_helper: "Confirmez combien d’unités physiques entrent dans votre garde-manger, ou numérisez la photo de votre facture avec votre propre clé d’API (BYOK), incluse dans le déblocage.",
+            checkout_helper_br: "Confirmez combien d’unités physiques entrent dans votre garde-manger. Au marché du Brésil, la lecture du reçu NFC-e par code QR est gratuite dans l’onglet Garde-manger (sans clé) ; la photo de la facture utilise votre propre clé d’API (BYOK) et fait partie du déblocage.",
             scan_receipt_btn: "📷 Numériser la facture",
             byok_key_label: "Clé d’API Gemini (enregistrée seulement sur cet appareil) :",
             store_in_pantry_btn: "Ranger au garde-manger",
@@ -508,7 +559,7 @@
             backup_mode_replace_short: "remplacer",
             backup_mode_merge_short: "fusionner",
             backup_restored_status: "✓ Sauvegarde restaurée ({count} articles appliqués, {skipped} ignorés car déjà plus récents, mode : {mode}).",
-            backup_limit_skipped: " {count} nouvel(s) article(s) écarté(s) par la limite gratuite de {limit} articles en fusion — utilisez Tout remplacer pour restaurer toute votre sauvegarde, ou débloquez.",
+            backup_limit_skipped: " {count} nouvel(s) article(s) écarté(s) en fusion, car les {limit} articles actifs gratuits sont déjà utilisés. Avec Tout remplacer, tout est restauré et visible, mais seulement {limit} restent actifs à la fois.",
             backup_reminder: "💾 Ça fait un bout que vous n’avez pas exporté de sauvegarde. Exportez un fichier JSON pour ne pas perdre vos données si vous changez d’appareil.",
             backup_invalid_file: "Fichier de sauvegarde invalide.",
             err_pantry_name_required: "Entrez le nom de l’article à ajouter au garde-manger.",
@@ -553,16 +604,18 @@
             receipt_new_badge: "nouveau",
             receipt_matched_badge: "déjà au catalogue",
             paywall_title: "Débloquez le Pantry complet",
-            paywall_body: "Gratuit pour toujours : liste d’épicerie illimitée, jusqu’à {limit} articles au catalogue et sauvegarde/exportation toujours gratuites. Le déblocage unique rend les articles illimités et active la numérisation de factures.",
+            paywall_body: "Gratuit pour toujours : liste d’épicerie illimitée, jusqu’à {limit} articles actifs à la fois et sauvegarde/exportation toujours gratuites. Si une sauvegarde contient plus d’articles, ils restent tous visibles au catalogue/historique, mais seulement {limit} peuvent être utilisés dans la liste jusqu’à ce que vous archiviez/supprimiez des articles actifs ou débloquiez. Le déblocage unique libère tous les articles et active l’historique/les prix ainsi que la photo de facture avec votre propre clé (BYOK).",
+            paywall_body_br: "Gratuit pour toujours : liste d’épicerie illimitée, jusqu’à {limit} articles actifs à la fois, lecture gratuite du reçu NFC-e par code QR au marché du Brésil (sans clé, dans les États automatiques) et sauvegarde/exportation toujours gratuites. Si une sauvegarde contient plus d’articles, ils restent tous visibles au catalogue/historique, mais seulement {limit} peuvent être utilisés dans la liste jusqu’à ce que vous archiviez/supprimiez des articles actifs ou débloquiez. Le déblocage unique libère tous les articles et active l’historique/les prix ainsi que la photo de facture avec votre propre clé (BYOK).",
             paywall_price: "Déblocage unique : {price} (sans abonnement)",
-            paywall_byok_note: "La numérisation utilise votre propre clé d’API Gemini (BYOK) : la photo de la facture est envoyée au fournisseur que vous configurez, et les coûts éventuels de l’API sont à votre charge.",
+            paywall_byok_note: "La photo de la facture utilise votre propre clé d’API Gemini (BYOK) : la photo est envoyée au fournisseur que vous configurez, et les coûts éventuels de l’API sont à votre charge.",
+            paywall_byok_note_br: "La lecture NFC-e est gratuite et sans clé : l’application consulte le portail fiscal de l’État à partir du code QR du reçu. Seule la photo de la facture utilise votre propre clé d’API Gemini (BYOK), et les coûts éventuels de l’API sont à votre charge.",
             paywall_unlock_btn: "Débloquer pour {price}",
             paywall_restore_btn: "Restaurer l’achat",
             paywall_later_btn: "Pas maintenant",
             paywall_demo_title: "Vois comment fonctionne la numérisation (exemple) :",
-            paywall_demo_item1: "Lait entier — 2 unités — 3,49 $",
-            paywall_demo_item2: "Riz blanc — 1 unité — 5,99 $",
-            paywall_demo_item3: "Café torréfié — 1 unité — 8,49 $",
+            paywall_demo_item1: "Lait entier — 2 unités — {price}",
+            paywall_demo_item2: "Riz blanc — 1 unité — {price}",
+            paywall_demo_item3: "Café torréfié — 1 unité — {price}",
             paywall_demo_hint: "Vous vérifiez et modifiez chaque ligne avant de la ranger au garde-manger.",
             paywall_simulation_note: "Version d’essai sur le Web : le déblocage ici est une simulation, sans frais.",
             paywall_unlocked_ok: "✓ Débloqué ! Articles illimités et numérisation activés.",
@@ -572,7 +625,7 @@
             paywall_billing_unavailable: "L’achat n’est pas encore disponible dans cette version. Vos données et l’utilisation gratuite continuent normalement.",
             paywall_offer_first: "Vous utilisez la version gratuite : liste illimitée et jusqu’à {limit} articles au catalogue. Débloquez pour des articles illimités + la numérisation de factures.",
             paywall_offer_warn80: "Votre catalogue est à {count} articles gratuits sur {limit}. Débloquez pour ne pas vous arrêter à {limit}.",
-            paywall_offer_limit: "Vous avez atteint les {limit} articles gratuits du catalogue. Tout ce qui est déjà dans l’app reste à vous : liste, stock, sauvegarde et suppression restent gratuits. Pour ajouter de nouveaux articles, débloquez.",
+            paywall_offer_limit: "Vous utilisez les {limit} articles actifs gratuits. Les articles en trop restent visibles au catalogue/historique, mais bloqués pour la liste jusqu’à ce que vous archiviez/supprimiez des articles actifs ou débloquiez. Sauvegarde et suppression restent gratuites.",
             paywall_offer_cta: "Voir le déblocage",
             paywall_dismiss: "Ignorer",
             paywall_scanner_locked: "🔒 Numérisation de facture (déblocage)",
@@ -592,118 +645,177 @@
             nfce_err_generic: "Impossible de lire le reçu : {error}",
             nfce_camera_unsupported: "Ce navigateur ne balaye pas les codes QR avec la caméra. Collez l'URL du code QR ou la clé de 44 chiffres.",
             nfce_camera_denied: "Caméra non autorisée. Collez l'URL du code QR ou la clé de 44 chiffres.",
-            receipt_import_partial: "✓ {count} article(s) enregistré(s). {skipped} nouvel(s) article(s) laissé(s) de côté par la limite gratuite du catalogue — débloquez pour des articles illimités."
+            receipt_import_partial: "✓ {count} article(s) enregistré(s). {skipped} article(s) laissé(s) de côté, car les articles actifs gratuits sont déjà utilisés — archivez/supprimez des articles actifs, activez ceux que vous voulez ou débloquez.",
+            settings_language_label: "Langue",
+            settings_market_label: "Pays/marché",
+            market_option_br: "Brésil",
+            market_option_ca: "Canada",
+            market_option_us: "États-Unis",
+            market_option_qc: "Québec (français)",
+            active_item_badge: "Actif",
+            blocked_item_badge: "Bloqué dans le plan gratuit",
+            blocked_items_heading: "🔒 Articles visibles, mais bloqués dans le plan gratuit ({count})",
+            blocked_items_helper: "Ils restent dans votre catalogue et votre historique, et sont inclus dans la sauvegarde. Pour en utiliser un dans la liste, archivez ou supprimez un article actif pour libérer une place — ou débloquez pour tous les libérer.",
+            archive_item_btn: "Archiver",
+            activate_item_btn: "Activer",
+            activate_item_title: "Utiliser une place gratuite pour cet article",
+            archive_item_title: "Archiver pour libérer une place gratuite",
+            blocked_item_action: "🔒 Bloqué",
+            item_blocked_alert: "« {name} » est visible dans votre catalogue/historique, mais bloqué dans le plan gratuit. Archivez ou supprimez un article actif pour libérer une place et activer cet article, ou débloquez pour tous les libérer.",
+            backup_active_blocked_status: " {active} article(s) sont restés actifs et {blocked} sont visibles, mais bloqués pour la liste dans le plan gratuit (limite de {limit} actifs à la fois).",
+            paywall_usage_active: "{count}/{limit} articles actifs gratuits"
         }
     };
 
-    // EN-US shares the English strings; only market-specific labels differ
-    // (currency wording in the price field and the paywall demo prices).
-    TRANSLATIONS["en-US"] = Object.assign({}, TRANSLATIONS.en, {
-        price_paid_label: "Price Paid (US$)",
-        paywall_demo_item1: "Whole milk — 2 units — $3.49",
-        paywall_demo_item2: "White rice — 1 unit — $5.99",
-        paywall_demo_item3: "Roasted coffee — 1 unit — $8.49"
-    });
-
     // =========================================================================
-    // LANGUAGE DETECTION & PERSISTENCE
+    // LANGUAGE + MARKET DETECTION & PERSISTENCE (separate settings)
     // =========================================================================
 
-    /**
-     * Resolves the active language/market from the user's saved choice, or
-     * the device/browser locale on first launch (pt* -> Brazil/BRL + NFC-e,
-     * fr* -> Quebec/CAD, en-US -> US/USD, other English -> Canada/CAD).
-     * The app NEVER uses GPS/location to decide the market: features follow
-     * the chosen language, so switching language manually (header button)
-     * also switches market features — e.g. a Brazilian abroad picks PT-BR
-     * and gets NFC-e reading; currency follows the same choice.
-     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"}
-     */
-    function getLang() {
-        try {
-            const saved = global.localStorage.getItem(STORAGE_KEY_LANG);
-            if (saved && SUPPORTED_LANGS.includes(saved)) {
-                return saved;
-            }
-        } catch (_err) {
-            // Ignore storage access errors in restricted modes.
-        }
-        const navLang = (global.navigator && global.navigator.language) || "en";
-        const nav = navLang.toLowerCase();
-        if (nav.startsWith("pt")) return "pt-BR";
-        if (nav.startsWith("fr")) return "fr-CA";
-        if (nav === "en-us" || nav.startsWith("en-us-")) return "en-US";
-        return "en";
+    function readStored(key) {
+        try { return global.localStorage.getItem(key); } catch (_err) { return null; }
+    }
+    function writeStored(key, value) {
+        try { global.localStorage.setItem(key, value); } catch (_err) { /* ignore */ }
+    }
+
+    /** Device locale suggestion for BOTH settings on first launch. No GPS. */
+    function suggestedFromDevice() {
+        const nav = ((global.navigator && global.navigator.language) || "en").toLowerCase();
+        if (nav.startsWith("pt")) return { language: "pt", market: "br" };
+        if (nav.startsWith("fr")) return { language: "fr", market: "qc" };
+        if (nav === "en-us" || nav.startsWith("en-us-")) return { language: "en", market: "us" };
+        return { language: "en", market: "ca" };
     }
 
     /**
-     * Persists the selected language and updates `<html lang>` + static DOM nodes.
-     * @param {"pt-BR" | "en" | "en-US" | "fr-CA"} lang - Target language code.
-     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"} Applied language code.
+     * Resolves the independent language/market pair.
+     * Migration: a legacy saved `tio_do_estoque_lang` of pt-BR/en/en-US/fr-CA
+     * meant language+market together, so it seeds both new settings once.
+     * After that, changing one never changes the other.
+     */
+    function getSettings() {
+        const suggested = suggestedFromDevice();
+        const savedLang = readStored(STORAGE_KEY_LANG);
+        const savedMarket = readStored(STORAGE_KEY_MARKET);
+        let language = null;
+        let market = SUPPORTED_MARKETS.includes(savedMarket) ? savedMarket : null;
+        if (SUPPORTED_LANGUAGES.includes(savedLang)) {
+            language = savedLang;
+        } else if (LANGUAGE_BY_LANG_CODE[savedLang]) {
+            language = LANGUAGE_BY_LANG_CODE[savedLang];
+            if (!market) market = MARKET_BY_LEGACY_LANG[savedLang] || suggested.market;
+        }
+        return {
+            language: language || suggested.language,
+            market: market || suggested.market
+        };
+    }
+
+    /** UI language only: "pt" | "en" | "fr". */
+    function getLanguage() { return getSettings().language; }
+    /** Country/market only: "br" | "ca" | "us" | "qc". */
+    function getMarket() { return getSettings().market; }
+    /** Legacy language code for dictionaries/html lang: pt-BR | en | fr-CA. */
+    function getLang() { return LANG_CODE_BY_LANGUAGE[getLanguage()]; }
+
+    function persistSettings(settings) {
+        writeStored(STORAGE_KEY_LANG, settings.language);
+        writeStored(STORAGE_KEY_MARKET, settings.market);
+    }
+
+    /**
+     * Changes ONLY the interface language; market/currency/features stay.
+     * Accepts pt/en/fr or legacy pt-BR/en/en-US/fr-CA codes.
      */
     function setLang(lang) {
-        const next = SUPPORTED_LANGS.includes(lang) ? lang : "en";
-        try {
-            global.localStorage.setItem(STORAGE_KEY_LANG, next);
-        } catch (_err) {
-            // Ignore storage access errors.
-        }
+        const language = SUPPORTED_LANGUAGES.includes(lang)
+            ? lang : (LANGUAGE_BY_LANG_CODE[lang] || "en");
+        const settings = getSettings();
+        settings.language = language;
+        persistSettings(settings);
         if (global.document && global.document.documentElement) {
-            global.document.documentElement.lang = next;
+            global.document.documentElement.lang = getLang();
         }
         applyTranslations();
-        global.dispatchEvent(new CustomEvent("pantry:langchange", { detail: { lang: next } }));
+        global.dispatchEvent(new CustomEvent("pantry:langchange", {
+            detail: { lang: getLang(), language, market: settings.market }
+        }));
+        return getLang();
+    }
+    const setLanguage = setLang;
+
+    /** Changes ONLY country/market; interface language stays. */
+    function setMarket(market) {
+        const next = SUPPORTED_MARKETS.includes(market) ? market : "ca";
+        const settings = getSettings();
+        settings.market = next;
+        persistSettings(settings);
+        applyTranslations();
+        global.dispatchEvent(new CustomEvent("pantry:marketchange", {
+            detail: { lang: getLang(), language: settings.language, market: next }
+        }));
         return next;
     }
 
-    /**
-     * Cycles PT-BR -> EN -> FR-CA -> PT-BR.
-     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"} Newly active language code.
-     */
+    /** Cycles interface language PT -> EN -> FR -> PT. Market untouched. */
     function toggleLang() {
-        // Cycle PT -> English (US market stays en-US/USD, others en/CAD) -> FR-CA.
-        const nav = ((global.navigator && global.navigator.language) || "").toLowerCase();
-        const english = (getLang() === "en-US" || nav.startsWith("en-us")) ? "en-US" : "en";
-        const order = ["pt-BR", english, "fr-CA"];
-        const idx = order.indexOf(getLang());
+        const order = ["pt", "en", "fr"];
+        const idx = order.indexOf(getLanguage());
         return setLang(order[(idx + 1) % order.length]);
     }
 
+    // Market identity: formatting locale + currency per MARKET, never language.
+    const LOCALE_BY_MARKET = { br: "pt-BR", ca: "en-CA", us: "en-US", qc: "fr-CA" };
+    const CURRENCY_BY_MARKET = { br: "BRL", ca: "CAD", us: "USD", qc: "CAD" };
+    const LANGUAGE_LOCALE = { pt: "pt-BR", en: "en-CA", fr: "fr-CA" };
 
-    // Market identity: locale + currency per language (CA: CAD, US: USD, BR: BRL).
-    const LOCALE_BY_LANG = { "pt-BR": "pt-BR", "en": "en-CA", "en-US": "en-US", "fr-CA": "fr-CA" };
-    const CURRENCY_BY_LANG = { "pt-BR": "BRL", "en": "CAD", "en-US": "USD", "fr-CA": "CAD" };
-
-    function getLocale(lang) {
-        return LOCALE_BY_LANG[lang || getLang()] || "en-CA";
+    function normalizeMarketArg(value) {
+        if (!value) return getMarket();
+        if (SUPPORTED_MARKETS.includes(value)) return value;
+        return MARKET_BY_LEGACY_LANG[value] || getMarket();
     }
-
-    function getCurrency(lang) {
-        return CURRENCY_BY_LANG[lang || getLang()] || "CAD";
+    /** Date/number formatting locale follows the market. */
+    function getLocale(market) {
+        return LOCALE_BY_MARKET[normalizeMarketArg(market)] || "en-CA";
     }
-
-    /** Formats a price in the active market currency (R$ / CA$ / US$ / 4,99 $). */
-    function formatMoney(value, lang) {
+    /** Sorting locale follows the interface language. */
+    function getLanguageLocale() {
+        return LANGUAGE_LOCALE[getLanguage()] || "en-CA";
+    }
+    function getCurrency(market) {
+        return CURRENCY_BY_MARKET[normalizeMarketArg(market)] || "CAD";
+    }
+    /** Formats a price in the market currency (R$ / CA$ / US$ / 4,99 $). */
+    function formatMoney(value, market) {
         const n = Number(value);
         try {
-            return new Intl.NumberFormat(getLocale(lang), {
-                style: "currency", currency: getCurrency(lang)
+            return new Intl.NumberFormat(getLocale(market), {
+                style: "currency", currency: getCurrency(market)
             }).format(Number.isFinite(n) ? n : 0);
         } catch (_err) {
             return (Number.isFinite(n) ? n : 0).toFixed(2);
         }
     }
+    function isBrazilMarket() { return getMarket() === "br"; }
 
     /**
      * Looks up a translation key with optional `{placeholder}` interpolation.
-     * @param {string} key - Translation dictionary key.
-     * @param {Object} [vars] - Interpolation values.
-     * @returns {string} Localized text.
+     * App identity follows the MARKET (Tio do Estoque in Brazil, Entry in my
+     * Pantry elsewhere), whatever the interface language.
      */
     function t(key, vars) {
         const lang = getLang();
         const dict = TRANSLATIONS[lang] || TRANSLATIONS.en;
         let text = dict[key] !== undefined ? dict[key] : (TRANSLATIONS.en[key] || key);
+        if (key === "app_title") {
+            text = getMarket() === "br" ? "Tio do Estoque" : "Entry in my Pantry";
+        } else if (key === "app_title_header") {
+            text = "🏠 " + (getMarket() === "br" ? "Tio do Estoque" : "Entry in my Pantry");
+        } else if (key === "paywall_title" && getLanguage() === "pt") {
+            text = getMarket() === "br"
+                ? "Desbloqueie o Tio do Estoque completo"
+                : "Desbloqueie o Entry in my Pantry completo";
+        }
         if (vars && typeof vars === "object") {
             Object.keys(vars).forEach((k) => {
                 text = text.replace(new RegExp(`\\{${k}\\}`, "g"), String(vars[k]));
@@ -712,10 +824,7 @@
         return text;
     }
 
-    /**
-     * Applies translations to all DOM nodes annotated with `data-i18n*` attributes.
-     * @returns {void}
-     */
+    /** Applies translations + market-aware labels to static DOM nodes. */
     function applyTranslations() {
         const doc = global.document;
         if (!doc) return;
@@ -726,6 +835,8 @@
             langBtn.textContent = t("lang_toggle_label");
             langBtn.setAttribute("aria-label", t("lang_toggle_aria"));
         }
+        const marketSelect = doc.getElementById("marketSelect");
+        if (marketSelect) marketSelect.value = getMarket();
         doc.querySelectorAll("[data-i18n]").forEach((el) => {
             el.textContent = t(el.getAttribute("data-i18n"));
         });
@@ -741,6 +852,15 @@
         doc.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
             el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria-label")));
         });
+        // Price field label carries the MARKET currency, in the UI language.
+        const priceLabel = doc.querySelector ? doc.querySelector('label[for="modalPriceInput"]') : null;
+        if (priceLabel) priceLabel.textContent = `${t("price_paid_label")} (${getCurrency()})`;
+        // Brazil-only copy (NFC-e) follows the market, not the language.
+        const br = isBrazilMarket();
+        const checkoutHelper = doc.querySelector ? doc.querySelector(".checkout-helper") : null;
+        if (checkoutHelper) checkoutHelper.textContent = t(br ? "checkout_helper_br" : "checkout_helper");
+        const byokNote = doc.querySelector ? doc.querySelector("[data-i18n='paywall_byok_note']") : null;
+        if (byokNote) byokNote.textContent = t(br ? "paywall_byok_note_br" : "paywall_byok_note");
     }
 
     // =========================================================================
@@ -749,12 +869,22 @@
     global.I18N = {
         TRANSLATIONS,
         STORAGE_KEY_LANG,
+        STORAGE_KEY_MARKET,
+        SUPPORTED_LANGUAGES,
+        SUPPORTED_MARKETS,
+        getSettings,
+        getLanguage,
+        getMarket,
         getLang,
         setLang,
+        setLanguage,
+        setMarket,
         toggleLang,
         getLocale,
+        getLanguageLocale,
         getCurrency,
         formatMoney,
+        isBrazilMarket,
         t,
         applyTranslations
     };

@@ -5,7 +5,7 @@
  * @architecture
  * - Zero external dependencies; pure Vanilla JS (ES6) + injected scoped CSS.
  * - Loads FAQ content from `./support-kb.json` (cached offline by sw.js).
- * - Syncs automatically with `window.I18N` and the `pantry:langchange` event.
+ * - Syncs with the interface LANGUAGE via `window.I18N` / `pantry:langchange` (market is separate).
  * - Provides instant accent-insensitive keyword search and accordion answers.
  */
 
@@ -45,11 +45,11 @@
   };
 
   function getLangKey() {
-    const raw = global.I18N && typeof global.I18N.getLang === "function"
-      ? global.I18N.getLang()
-      : "pt-BR";
-    if (raw === "en" || raw === "en-US") return "en";
-    if (raw === "fr-CA") return "fr-CA";
+    const raw = global.I18N && typeof global.I18N.getLanguage === "function"
+      ? global.I18N.getLanguage()
+      : "pt";
+    if (raw === "en") return "en";
+    if (raw === "fr") return "fr-CA";
     return "pt-BR";
   }
 
