@@ -1,5 +1,5 @@
 /**
- * @fileoverview Trilingual (PT-BR / EN-CA / FR-CA) internationalization module for Entry in my Pantry.
+ * @fileoverview Quadrilingual market (PT-BR / EN-CA / EN-US / FR-CA) internationalization module for Entry in my Pantry.
  * @architecture Pure Vanilla JS global (`window.I18N`) with zero build steps. Persists the
  * active language in `localStorage` under `tio_do_estoque_lang`, translates static DOM
  * nodes via `data-i18n` / `data-i18n-placeholder` / `data-i18n-title`, and exposes a `t()`
@@ -12,7 +12,7 @@
     // CONSTANTS & TRANSLATION DICTIONARY
     // =========================================================================
     const STORAGE_KEY_LANG = "tio_do_estoque_lang";
-    const SUPPORTED_LANGS = ["pt-BR", "en", "fr-CA"];
+    const SUPPORTED_LANGS = ["pt-BR", "en", "en-US", "fr-CA"];
 
     const TRANSLATIONS = {
         "pt-BR": {
@@ -545,6 +545,15 @@
         }
     };
 
+    // EN-US shares the English strings; only market-specific labels differ
+    // (currency wording in the price field and the paywall demo prices).
+    TRANSLATIONS["en-US"] = Object.assign({}, TRANSLATIONS.en, {
+        price_paid_label: "Price Paid (US$)",
+        paywall_demo_item1: "Whole milk — 2 units — $3.49",
+        paywall_demo_item2: "White rice — 1 unit — $5.99",
+        paywall_demo_item3: "Roasted coffee — 1 unit — $8.49"
+    });
+
     // =========================================================================
     // LANGUAGE DETECTION & PERSISTENCE
     // =========================================================================
@@ -552,8 +561,8 @@
     /**
      * Resolves the active language from localStorage or browser locale.
      * Why: defaults to Portuguese for pt* locales, Quebec French for fr* locales,
-     * and English everywhere else.
-     * @returns {"pt-BR" | "en" | "fr-CA"}
+     * US English (USD) for en-US, and Canadian English (CAD) elsewhere in English.
+     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"}
      */
     function getLang() {
         try {
@@ -568,13 +577,14 @@
         const nav = navLang.toLowerCase();
         if (nav.startsWith("pt")) return "pt-BR";
         if (nav.startsWith("fr")) return "fr-CA";
+        if (nav === "en-us" || nav.startsWith("en-us-")) return "en-US";
         return "en";
     }
 
     /**
      * Persists the selected language and updates `<html lang>` + static DOM nodes.
-     * @param {"pt-BR" | "en" | "fr-CA"} lang - Target language code.
-     * @returns {"pt-BR" | "en" | "fr-CA"} Applied language code.
+     * @param {"pt-BR" | "en" | "en-US" | "fr-CA"} lang - Target language code.
+     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"} Applied language code.
      */
     function setLang(lang) {
         const next = SUPPORTED_LANGS.includes(lang) ? lang : "en";
@@ -593,17 +603,21 @@
 
     /**
      * Cycles PT-BR -> EN -> FR-CA -> PT-BR.
-     * @returns {"pt-BR" | "en" | "fr-CA"} Newly active language code.
+     * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"} Newly active language code.
      */
     function toggleLang() {
-        const order = ["pt-BR", "en", "fr-CA"];
-        return setLang(order[(order.indexOf(getLang()) + 1) % order.length]);
+        // Cycle PT -> English (US market stays en-US/USD, others en/CAD) -> FR-CA.
+        const nav = ((global.navigator && global.navigator.language) || "").toLowerCase();
+        const english = (getLang() === "en-US" || nav.startsWith("en-us")) ? "en-US" : "en";
+        const order = ["pt-BR", english, "fr-CA"];
+        const idx = order.indexOf(getLang());
+        return setLang(order[(idx + 1) % order.length]);
     }
 
 
-    // Market identity: locale + currency per language (CA: CAD, BR: BRL).
-    const LOCALE_BY_LANG = { "pt-BR": "pt-BR", "en": "en-CA", "fr-CA": "fr-CA" };
-    const CURRENCY_BY_LANG = { "pt-BR": "BRL", "en": "CAD", "fr-CA": "CAD" };
+    // Market identity: locale + currency per language (CA: CAD, US: USD, BR: BRL).
+    const LOCALE_BY_LANG = { "pt-BR": "pt-BR", "en": "en-CA", "en-US": "en-US", "fr-CA": "fr-CA" };
+    const CURRENCY_BY_LANG = { "pt-BR": "BRL", "en": "CAD", "en-US": "USD", "fr-CA": "CAD" };
 
     function getLocale(lang) {
         return LOCALE_BY_LANG[lang || getLang()] || "en-CA";
@@ -613,7 +627,7 @@
         return CURRENCY_BY_LANG[lang || getLang()] || "CAD";
     }
 
-    /** Formats a price in the active market currency (R$ / CA$ / 4,99 $). */
+    /** Formats a price in the active market currency (R$ / CA$ / US$ / 4,99 $). */
     function formatMoney(value, lang) {
         const n = Number(value);
         try {

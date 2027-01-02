@@ -144,7 +144,7 @@ const setPaywallStatus = (msg, isError = false) => {
 const renderPaywallTexts = () => {
   if (!pw()) return;
   const limit = pw().FREE_CATALOG_LIMIT;
-  const price = pw().PRICE_LABEL;
+  const price = pw().getPriceLabel ? pw().getPriceLabel() : pw().PRICE_LABEL;
   const body = document.getElementById('paywallBody');
   if (body) body.textContent = tr('paywall_body', { limit });
   const priceEl = document.getElementById('paywallPrice');
@@ -299,7 +299,7 @@ const stripAccents = (str) => {
 const compareItemsAlphabetically = (a, b) => {
   const nameA = (a && (a.nome || a.name)) || '';
   const nameB = (b && (b.nome || b.name)) || '';
-  return String(nameA).localeCompare(String(nameB), 'pt-BR', { sensitivity: 'base' });
+  return String(nameA).localeCompare(String(nameB), (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' });
 };
 
 const capitalize = (str) => {
@@ -342,6 +342,11 @@ const calculateNormalizedUnit = (price, qty, unit) => {
   if (unit === 'L') {
     return { unitPrice: p / (q * 10), baseLabel: '100ml' };
   }
+  // US imperial units normalize per ounce / fluid ounce.
+  if (unit === 'oz') return { unitPrice: p / q, baseLabel: 'oz' };
+  if (unit === 'lb') return { unitPrice: p / (q * 16), baseLabel: 'oz' };
+  if (unit === 'floz') return { unitPrice: p / q, baseLabel: 'fl oz' };
+  if (unit === 'gal') return { unitPrice: p / (q * 128), baseLabel: 'fl oz' };
   return { unitPrice: p / q, baseLabel: 'un' };
 };
 
@@ -403,7 +408,7 @@ const saveStoredMarket = (marketName) => {
   const exists = markets.some((m) => stripAccents(m) === stripAccents(clean));
   if (!exists) {
     markets.push(clean);
-    markets.sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+    markets.sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' }));
     localStorage.setItem(MARKETS_STORAGE_KEY, JSON.stringify(markets));
   }
 };
@@ -1890,7 +1895,7 @@ const loadMarketsDropdown = async () => {
     if (item.melhorMercadoNormal) marketsSet.add(item.melhorMercadoNormal);
   });
 
-  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' }));
 
   modalMarketSelect.innerHTML = '';
   const placeholderOpt = document.createElement('option');

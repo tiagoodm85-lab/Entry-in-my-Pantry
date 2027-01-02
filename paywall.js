@@ -20,6 +20,14 @@
   var WARN_THRESHOLD = Math.ceil(FREE_CATALOG_LIMIT * 0.8); // 48
   var PRODUCT_ID = "pantry_unlock_full";
   var PRICE_LABEL = "CA$ 4.99";
+  // Display label per market. Final localized prices are set in Google Play
+  // per country; these labels mirror the test price until then (US pending
+  // the owner's localized-price decision, shown as US$ 4.99 test label).
+  var PRICE_LABELS = { "pt-BR": "CA$ 4.99", "en": "CA$ 4.99", "en-US": "US$ 4.99", "fr-CA": "4,99 $" };
+  function getPriceLabel(lang) {
+    var key = lang || (global.I18N && global.I18N.getLang ? global.I18N.getLang() : "en");
+    return PRICE_LABELS[key] || PRICE_LABEL;
+  }
   var ENTITLEMENT_KEY = "tio_do_estoque_unlock_v1";
   var OFFER_FLAGS_KEY = "tio_do_estoque_offer_flags_v1";
 
@@ -117,7 +125,8 @@
    */
   var BillingService = {
     productId: PRODUCT_ID,
-    priceLabel: PRICE_LABEL,
+    get priceLabel() { return getPriceLabel(); },
+    getPriceLabel: getPriceLabel,
     isNative: isNative,
     isSimulation: function () { return !isNative(); },
 
@@ -184,6 +193,7 @@
     WARN_THRESHOLD: WARN_THRESHOLD,
     PRODUCT_ID: PRODUCT_ID,
     PRICE_LABEL: PRICE_LABEL,
+    getPriceLabel: getPriceLabel,
     ENTITLEMENT_KEY: ENTITLEMENT_KEY,
     OFFER_FLAGS_KEY: OFFER_FLAGS_KEY,
     getEntitlement: getEntitlement,

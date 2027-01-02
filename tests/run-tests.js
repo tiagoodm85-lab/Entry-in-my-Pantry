@@ -335,6 +335,36 @@ const item = (over = {}) => ({
     assert.strictEqual(ictx3.I18N.getCurrency("pt-BR"), "BRL");
     assert.ok(ictx3.I18N.formatMoney(4.99, "fr-CA").includes("4,99"));
     assert.ok(ictx3.I18N.formatMoney(4.99, "pt-BR").includes("R$"));
+    // US market: en-US detection, USD, US date/number formatting, toggle keeps US.
+    const ictxUS = makeContext({ lang: "en-US" });
+    load(ictxUS, "i18n.js");
+    assert.strictEqual(ictxUS.I18N.getLang(), "en-US");
+    assert.strictEqual(ictxUS.I18N.getLocale(), "en-US");
+    assert.strictEqual(ictxUS.I18N.getCurrency(), "USD");
+    assert.strictEqual(ictxUS.I18N.formatMoney(4.99), "$4.99");
+    assert.ok(ictxUS.I18N.t("price_paid_label").includes("US$"));
+    assert.ok(!ictxUS.I18N.t("paywall_demo_item1").includes("CA$"));
+    assert.deepStrictEqual(Object.keys(ictxUS.I18N.TRANSLATIONS["en-US"]).sort(), Object.keys(ictxUS.I18N.TRANSLATIONS.en).sort());
+    ictxUS.I18N.toggleLang();
+    assert.strictEqual(ictxUS.I18N.getLang(), "fr-CA");
+    ictxUS.I18N.toggleLang();
+    assert.strictEqual(ictxUS.I18N.getLang(), "pt-BR");
+    ictxUS.I18N.toggleLang();
+    assert.strictEqual(ictxUS.I18N.getLang(), "en-US");
+    // Paywall display price follows the market.
+    const pctx = makeContext({ lang: "en-US" });
+    load(pctx, "i18n.js"); load(pctx, "paywall.js");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "US$ 4.99");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("en"), "CA$ 4.99");
+    assert.strictEqual(pctx.PantryPaywall.BillingService.priceLabel, "US$ 4.99");
+    // Scanner prompt covers US receipts (sales tax/deposits) and name language.
+    const scannerSrc = read("scanner-camera.js");
+    assert.ok(scannerSrc.includes("sales tax"), "US sales tax excluded");
+    assert.ok(scannerSrc.includes("bottle/container deposits"), "deposits excluded");
+    assert.ok(scannerSrc.includes("Kroger"), "US chains in prompt");
+    // Imperial units available and normalized.
+    assert.ok(read("index.html").includes('data-unit="lb"'), "lb pill");
+    assert.ok(read("script.js").includes("unit === 'gal'"), "gal normalization");
   });
 
   console.log("double-tap guard (extracted from script.js)");
@@ -489,8 +519,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v9; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v9"));
+  await test("sw cache bumped to v10; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v10"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
