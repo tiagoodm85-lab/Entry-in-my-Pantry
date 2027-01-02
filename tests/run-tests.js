@@ -1009,8 +1009,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v19; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v19"));
+  await test("sw cache bumped to v20; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v20"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
@@ -1023,7 +1023,7 @@ const item = (over = {}) => ({
     assert.ok(src.includes("const quickBuyItem"));
     assert.ok(src.includes("const lastPurchaseOf"));
     assert.ok(src.includes("quick-buy-button"));
-    assert.ok(src.includes("delete-catalog-btn"));
+    assert.ok(src.includes("pantry-delete-btn")); assert.ok(!src.includes("delete-catalog-btn"));
     assert.ok(src.includes("duplicateGroupOf(item)"));
     const i18n = read("i18n.js");
     for (const k of ["buy_again_btn", "buy_again_title", "buy_edit_btn"]) {
@@ -1068,17 +1068,17 @@ const item = (over = {}) => ({
     }
   });
 
-  await test("UI 2027-01-02: remove vs catalog labels; FAQ hides over modals; cache v19", async () => {
+  await test("UI 2027-01-02: remove vs catalog labels; FAQ hides over modals; cache v20", async () => {
     const src = read("script.js"); const i18n = read("i18n.js");
     for (const k of ["remove_from_list_btn","remove_from_list_aria","remove_from_list_confirm","delete_catalog_btn_short"])
       assert.strictEqual(i18n.split(k + ":").length - 1, 3, k + " pt/en/fr");
-    assert.ok(src.includes("tr('delete_catalog_btn_short')"));
+    assert.ok(!src.includes("delete-catalog-btn"), "no catalog delete in list/search"); assert.ok(src.includes("pantry-delete-btn"));
     assert.ok(src.includes("tr('remove_from_list_btn')"));
     assert.ok(src.includes("tr('remove_from_list_confirm'"));
     const w = read("support-widget.js");
     assert.ok(w.includes("sw-hidden-by-modal"));
     assert.ok(w.includes('querySelectorAll(".modal-overlay")'));
-    assert.ok(read("sw.js").includes("offline-v19"));
+    assert.ok(read("sw.js").includes("offline-v20"));
   });
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
