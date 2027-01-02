@@ -185,6 +185,7 @@ async function deleteItemLogical(id) {
     const item = await getItemById(id);
     if (!item) throw new Error(`Item not found: ${id}`);
     item.is_deleted = true;
+    item.free_active = false;
     item.list_status = 'inactive';
     return upsertItem(item);
 }

@@ -32,7 +32,7 @@ const BACKUP_NUMERIC_FIELDS = [
     "ultimoPrecoUnitario", "melhorPreco", "melhorPrecoPromo", "melhorPrecoNormal",
     "melhorUnitPromo", "melhorUnitNormal", "ultimaMedidaQtd", "unidadesCompradas"
 ];
-const BACKUP_BOOLEAN_FIELDS = ["is_deleted", "is_promo", "soNaPromo", "ultimaCompraEmPromo"];
+const BACKUP_BOOLEAN_FIELDS = ["is_deleted", "is_promo", "soNaPromo", "ultimaCompraEmPromo", "free_active", "free_archived"];
 
 /**
  * Builds a bilingual (PT/EN) validation error so the message is clear
@@ -76,9 +76,10 @@ async function buildPortableBackupPayload() {
 }
 
 function backupFileBaseName() {
-    const lang = (typeof window !== "undefined" && window.I18N && window.I18N.getLang)
-        ? window.I18N.getLang() : "pt-BR";
-    return lang === "pt-BR" ? "tio-do-estoque" : "entry-in-my-pantry";
+    // File identity follows the MARKET, not the interface language.
+    const market = (typeof window !== "undefined" && window.I18N && window.I18N.getMarket)
+        ? window.I18N.getMarket() : "br";
+    return market === "br" ? "tio-do-estoque" : "entry-in-my-pantry";
 }
 
 function downloadBackupJsonFile(payload) {
@@ -444,44 +445,83 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
     let previousMarketsRaw = null;
     try { previousMarketsRaw = localStorage.getItem(BACKUP_MARKETS_STORAGE_KEY); } catch (_err) { /* ignore */ }
 
-    // Anti-burla rule (free limit): REPLACE restores everything, always —
-    // your own backup with >60 items comes back whole and editable
-    // (portability is never held hostage). MERGE updates items you already
-    // have without any cap, but NEW catalog names only enter up to the free
-    // limit, so repeated merges can never grow a free catalog past it.
-    // Excess new names are skipped and reported, never silently dropped;
-    // nothing already in the app becomes read-only.
+    // Anti-burla rule (free limit, closed 2027-01-01): restoring a backup
+    // with >60 items keeps EVERY item (visible in catalog/history and in
+    // future exports, nothing deleted), but only 60 stay ACTIVE/usable in
+    // the list at once. Extras are flagged free_active=false and stay
+    // visible yet blocked until the user archives/deletes active items to
+    // free slots and activates chosen ones, or unlocks (all free at once).
+    // MERGE updates existing items without cap (their active/blocked state
+    // is preserved) and admits NEW names only into free active slots, so
+    // repeated merges cannot expand usable items past the limit either.
+    const paywall = (typeof window !== "undefined" && window.PantryPaywall) || null;
+    const unlocked = options.unlocked !== undefined
+        ? Boolean(options.unlocked)
+        : Boolean(paywall && paywall.isUnlocked());
+    const limit = Number(options.freeLimit) > 0
+        ? Number(options.freeLimit)
+        : (paywall && paywall.getFreeLimit ? paywall.getFreeLimit() : 60);
+    const assignActive = (items) => {
+        if (paywall && paywall.assignFreeActive) {
+            return paywall.assignFreeActive(items, unlocked, limit);
+        }
+        // Standalone fallback (paywall module absent): same rule, input order.
+        let slots = unlocked ? Infinity : limit;
+        return items.map((item) => {
+            const copy = { ...item };
+            if (copy.is_deleted) { copy.free_active = false; return copy; }
+            if (copy.free_active === false && !unlocked) return copy;
+            copy.free_active = slots > 0;
+            if (slots > 0) slots--;
+            return copy;
+        });
+    };
     let itemsToApply = validated.items;
     let skippedByLimit = 0;
-    if (restoreMode === "merge") {
-        const paywall = (typeof window !== "undefined" && window.PantryPaywall) || null;
-        const unlocked = options.unlocked !== undefined
-            ? Boolean(options.unlocked)
-            : Boolean(paywall && paywall.isUnlocked());
-        if (!unlocked && typeof getAllItems === "function") {
-            const limit = Number(options.freeLimit) > 0
-                ? Number(options.freeLimit)
-                : (paywall ? paywall.FREE_CATALOG_LIMIT : 60);
-            const existing = await getAllItems();
-            const existingIds = new Set(existing.map((it) => it.id));
-            const existingByName = new Map(existing.filter((it) => !it.is_deleted)
-                .map((it) => [backupNormalizeName(it.normalized_name || it.name), it]));
-            const existingNames = new Set(existingByName.keys());
-            let catalogCount = existingNames.size;
-            itemsToApply = validated.items.filter((item) => {
-                const key = backupNormalizeName(item.normalized_name || item.name);
-                // Same product under a different id (e.g. Lista import):
-                // adopt the stored id so merge compares versions instead of
-                // creating a duplicate, and newer local data still wins.
-                if (!existingIds.has(item.id) && existingByName.has(key)) {
-                    item.id = existingByName.get(key).id;
+    if (restoreMode === "replace") {
+        itemsToApply = assignActive(validated.items);
+    } else if (typeof getAllItems === "function") {
+        const existing = await getAllItems();
+        const existingIds = new Set(existing.map((it) => it.id));
+        const existingByName = new Map(existing.filter((it) => !it.is_deleted)
+            .map((it) => [backupNormalizeName(it.normalized_name || it.name), it]));
+        const existingNames = new Set(existingByName.keys());
+        // Normalize a legacy over-limit catalog in memory for slot counting;
+        // the app persists the same assignment on load.
+        const normalizedExisting = assignActive(existing);
+        let activeCount = normalizedExisting.filter(
+            (it) => !it.is_deleted && it.free_active !== false).length;
+        if (unlocked) activeCount = 0;
+        itemsToApply = validated.items.filter((item) => {
+            const key = backupNormalizeName(item.normalized_name || item.name);
+            // Same product under a different id (e.g. Lista import): adopt
+            // the stored id so merge compares versions, no duplicate.
+            if (!existingIds.has(item.id) && existingByName.has(key)) {
+                item.id = existingByName.get(key).id;
+            }
+            const stored = existing.find((it) => it.id === item.id)
+                || existingByName.get(key);
+            if (stored || existingNames.has(key)) {
+                // Existing item: preserve its active/blocked state; a backup
+                // can never activate a blocked item by merging over it.
+                if (stored && !unlocked) {
+                    const norm = normalizedExisting.find((it) => it.id === stored.id);
+                    item.free_active = norm ? norm.free_active !== false : stored.free_active !== false;
+                    item.free_archived = Boolean(stored.free_archived);
+                } else if (unlocked) {
+                    item.free_active = true;
                 }
-                if (existingIds.has(item.id) || existingNames.has(key)) return true;
-                if (catalogCount < limit) { catalogCount++; existingNames.add(key); return true; }
-                skippedByLimit++;
-                return false;
-            });
-        }
+                return true;
+            }
+            if (unlocked || activeCount < limit) {
+                item.free_active = true;
+                activeCount++;
+                existingNames.add(key);
+                return true;
+            }
+            skippedByLimit++;
+            return false;
+        });
     }
     const result = await applyBackupItems(itemsToApply, restoreMode);
 
@@ -502,10 +542,19 @@ async function restorePortableBackupPayload(payload, mode = "merge", options = {
         throw err;
     }
 
+    const finalItems = restoreMode === "replace"
+        ? itemsToApply
+        : (typeof getAllItems === "function" ? await getAllItems() : itemsToApply);
+    const activeCount = finalItems.filter(
+        (it) => !it.is_deleted && (unlocked || it.free_active !== false)).length;
+    const blockedCount = unlocked ? 0 : finalItems.filter(
+        (it) => !it.is_deleted && it.free_active === false).length;
     return {
         restoredCount: result.appliedCount,
         skippedCount: result.skippedCount,
         skippedByLimit,
+        activeCount,
+        blockedCount,
         marketsCount,
         mode: restoreMode
     };

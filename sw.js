@@ -5,7 +5,7 @@
  * so the app opens reliably without internet connectivity.
  */
 
-const CACHE_NAME = 'entry-in-my-pantry-offline-v14';
+const CACHE_NAME = 'entry-in-my-pantry-offline-v15';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

@@ -15,7 +15,21 @@
     <div class="container">
         <header class="app-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <h1 id="mainScreenTitle" style="flex:1;text-align:left;">🏠 Entry in my Pantry</h1>
-            <button type="button" id="langToggleBtn" class="secondary-btn" style="flex:0 0 auto;min-width:48px;min-height:40px;padding:6px 10px;font-size:0.85rem;" aria-label="Alterar idioma" data-i18n-aria-label="lang_toggle_aria">EN</button>
+            <div class="header-settings" style="display:flex;gap:6px;align-items:center;flex:0 0 auto;">
+                <label class="header-setting">
+                    <span data-i18n="settings_language_label">Idioma</span>
+                    <button type="button" id="langToggleBtn" class="secondary-btn" style="min-width:48px;min-height:40px;padding:6px 10px;font-size:0.85rem;" aria-label="Alterar idioma" data-i18n-aria-label="lang_toggle_aria">EN</button>
+                </label>
+                <label class="header-setting">
+                    <span data-i18n="settings_market_label">País/mercado</span>
+                    <select id="marketSelect" class="secondary-btn" style="min-height:40px;padding:6px 8px;font-size:0.85rem;" data-i18n-aria-label="settings_market_label" aria-label="País/mercado">
+                        <option value="br" data-i18n="market_option_br">Brasil</option>
+                        <option value="ca" data-i18n="market_option_ca">Canadá</option>
+                        <option value="us" data-i18n="market_option_us">Estados Unidos</option>
+                        <option value="qc" data-i18n="market_option_qc">Quebec (francês)</option>
+                    </select>
+                </label>
+            </div>
         </header>
 
         <!-- Dismissible freemium offer (first session / 80% / limit) -->
@@ -103,7 +117,16 @@
                 <ul id="zeroStockList" class="pantry-list zero-stock-list hidden"></ul>
             </section>
 
-            <!-- Leitura de cupom NFC-e (Brasil, gratis no plano basico; visivel so em pt-BR) -->
+            <!-- Visible but blocked free-plan items (>60 active): catalog/history kept -->
+            <section id="blockedItemsSection" class="list-section hidden">
+                <div class="section-header">
+                    <h2 id="blockedItemsHeading">🔒 Itens visíveis, mas bloqueados no grátis</h2>
+                </div>
+                <p class="pantry-helper" data-i18n="blocked_items_helper"></p>
+                <ul id="blockedItemsList" class="pantry-list"></ul>
+            </section>
+
+            <!-- Leitura de cupom NFC-e (mercado Brasil, gratis no basico; idioma nao importa) -->
             <section id="nfcePanel" class="shopping-item backup-restore-panel hidden" aria-label="Ler cupom NFC-e">
                 <div class="section-header" style="margin-bottom:4px;">
                     <h2 data-i18n="nfce_heading">🧾 Ler cupom NFC-e (grátis)</h2>
@@ -328,9 +351,9 @@
             <div class="paywall-demo">
                 <strong data-i18n="paywall_demo_title">Veja como o scanner funciona (exemplo):</strong>
                 <ul>
-                    <li data-i18n="paywall_demo_item1">Leite integral — 2 un. — R$ 3,49</li>
-                    <li data-i18n="paywall_demo_item2">Arroz branco — 1 un. — R$ 5,99</li>
-                    <li data-i18n="paywall_demo_item3">Café torrado — 1 un. — R$ 8,49</li>
+                    <li id="paywallDemoItem1">Leite integral — 2 un.</li>
+                    <li id="paywallDemoItem2">Arroz branco — 1 un.</li>
+                    <li id="paywallDemoItem3">Café torrado — 1 un.</li>
                 </ul>
                 <small data-i18n="paywall_demo_hint">Você confere e edita cada linha antes de guardar na despensa.</small>
             </div>

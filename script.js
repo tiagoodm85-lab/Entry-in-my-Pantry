@@ -15,6 +15,7 @@ const MARKETS_STORAGE_KEY = 'tio_do_estoque_markets';
 const LAST_BACKUP_AT_KEY = 'tio_do_estoque_last_backup_at';
 const LAST_BACKUP_REMINDER_KEY = 'tio_do_estoque_last_backup_reminder_at';
 const FIRST_SEEN_AT_KEY = 'tio_do_estoque_first_seen_at';
+const FREE_LIMIT_APPLIED_KEY = 'tio_do_estoque_free_limit_applied';
 // Backup reminder policy (conservative): at most once every 30 days, only
 // when there is data and no export in the last 30 days; brand-new users get
 // a 7-day grace period before the first reminder.
@@ -70,6 +71,7 @@ const despensaView = document.getElementById('despensaView');
 const tabListaBtn = document.getElementById('tabListaBtn');
 const tabDespensaBtn = document.getElementById('tabDespensaBtn');
 const langToggleBtn = document.getElementById('langToggleBtn');
+const marketSelect = document.getElementById('marketSelect');
 const pantryListUI = document.getElementById('pantryList');
 const pantryCountBadge = document.getElementById('pantryCountBadge');
 const zeroStockSection = document.getElementById('zeroStockSection');
@@ -126,12 +128,23 @@ const backupRestoreMode = document.getElementById('backupRestoreMode');
 const backupStatusText = document.getElementById('backupStatusText');
 
 // =================================================================
-// FREEMIUM PAYWALL (hybrid: 60 free catalog items; Brazil NFC-e QR reading
-// free in the basic plan; unlock = unlimited + history/prices + BYOK photo;
-// backup/export/import/delete and existing data always free)
+// FREEMIUM PAYWALL (hybrid: per-market free ACTIVE-item limit, Canada 60;
+// Brazil-market NFC-e QR reading free in the basic plan; unlock = every item
+// free + history/prices + BYOK photo; backup/export/import/delete always
+// free. Extras over the limit stay visible in catalog/history but blocked
+// for the list until the user archives/deletes actives or unlocks.)
 // =================================================================
 const pw = () => window.PantryPaywall || null;
 const isUnlocked = () => Boolean(pw() && pw().isUnlocked());
+const freeLimit = () => (pw() && pw().getFreeLimit ? pw().getFreeLimit() : 60);
+const catalogItems = () => Array.from(catalogCache.values());
+const isItemUsable = (item) => Boolean(item && !item.is_deleted
+  && (isUnlocked() || item.free_active !== false));
+const activeCatalogItems = () => catalogItems().filter((it) => isItemUsable(it));
+const blockedCatalogItems = () => (isUnlocked() ? []
+  : catalogItems().filter((it) => !it.is_deleted && it.free_active === false));
+const activeCount = () => activeCatalogItems().length;
+const blockedCount = () => blockedCatalogItems().length;
 let currentOfferStage = null;
 
 const setPaywallStatus = (msg, isError = false) => {
@@ -144,10 +157,17 @@ const setPaywallStatus = (msg, isError = false) => {
 
 const renderPaywallTexts = () => {
   if (!pw()) return;
-  const limit = pw().FREE_CATALOG_LIMIT;
+  const limit = freeLimit();
   const price = pw().getPriceLabel ? pw().getPriceLabel() : pw().PRICE_LABEL;
   const body = document.getElementById('paywallBody');
-  if (body) body.textContent = tr('paywall_body', { limit });
+  const isBr = window.I18N && window.I18N.isBrazilMarket && window.I18N.isBrazilMarket();
+  if (body) body.textContent = tr(isBr ? 'paywall_body_br' : 'paywall_body', { limit });
+  const byokNote = document.querySelector("[data-i18n='paywall_byok_note']");
+  if (byokNote) byokNote.textContent = tr(isBr ? 'paywall_byok_note_br' : 'paywall_byok_note');
+  [3.49, 5.99, 8.49].forEach((value, i) => {
+    const el = document.getElementById(`paywallDemoItem${i + 1}`);
+    if (el) el.textContent = tr(`paywall_demo_item${i + 1}`, { price: money(value) });
+  });
   const priceEl = document.getElementById('paywallPrice');
   if (priceEl) priceEl.textContent = tr('paywall_price', { price });
   const unlockBtn = document.getElementById('paywallUnlockBtn');
@@ -174,7 +194,7 @@ const closePaywall = () => {
 const maybeShowPaywallOffer = () => {
   const banner = document.getElementById('paywallOfferBanner');
   if (!banner || !pw()) return;
-  const stage = pw().offerStage(catalogCache.size, isUnlocked(), pw().getOfferFlags());
+  const stage = pw().offerStage(activeCount(), isUnlocked(), pw().getOfferFlags(), blockedCount());
   currentOfferStage = stage;
   if (!stage) {
     banner.classList.add('hidden');
@@ -184,21 +204,68 @@ const maybeShowPaywallOffer = () => {
   if (text) {
     const key = stage === 'limit' ? 'paywall_offer_limit'
       : stage === 'warn80' ? 'paywall_offer_warn80' : 'paywall_offer_first';
-    text.textContent = tr(key, { count: catalogCache.size, limit: pw().FREE_CATALOG_LIMIT });
+    text.textContent = tr(key, { count: activeCount(), limit: freeLimit() });
   }
   banner.classList.remove('hidden');
 };
 
 /**
- * Gate for creating a NEW catalog item only. Existing items, list moves,
- * stock edits, backup/import/export and deletion never pass through here.
+ * Gate for creating a NEW catalog item: only ACTIVE items count against
+ * the per-market free limit. Backup/export/import/delete never pass here.
  */
 const guardNewCatalogItem = (existing) => {
   if (existing || !pw()) return true;
-  if (pw().canAddNewCatalogItem(catalogCache.size, isUnlocked())) return true;
+  if (pw().canAddNewCatalogItem(activeCount(), isUnlocked())) return true;
   maybeShowPaywallOffer();
   openPaywall();
   return false;
+};
+
+/** Blocked extras stay visible; using one needs a free slot or unlock. */
+const ensureItemUsable = async (item) => {
+  if (!item || isItemUsable(item)) return true;
+  if (pw() && pw().canAddNewCatalogItem(activeCount(), false)) {
+    await upsertItem({ id: item.id, free_active: true, free_archived: false });
+    await reloadAppData();
+    return true;
+  }
+  alert(tr('item_blocked_alert', { name: capitalize(normalizeStr(item.nome || item.name)) }));
+  maybeShowPaywallOffer();
+  openPaywall();
+  return false;
+};
+
+/** Archive an active item: frees a slot, keeps catalog/history/backup. */
+const archiveCatalogItem = async (item) => {
+  if (!item || !item.id) return;
+  await runOnce(`archive:${item.id}`, async () => {
+    await upsertItem({
+      id: item.id,
+      free_active: false,
+      free_archived: true,
+      list_status: parseNonNegativeInt(item.current_qty, 0) > 0 ? 'awaiting_storage' : 'inactive',
+      cartUndoSnapshot: null,
+      precoCarrinho: null,
+      mercadoCarrinho: ''
+    });
+    await reloadAppData();
+    handleSearchInput();
+  });
+};
+
+/** Activate a blocked item into a free slot chosen by the user. */
+const activateCatalogItem = async (item) => {
+  if (!item || !item.id) return;
+  if (!isUnlocked() && pw() && !pw().canAddNewCatalogItem(activeCount(), false)) {
+    alert(tr('item_blocked_alert', { name: capitalize(normalizeStr(item.nome || item.name)) }));
+    openPaywall();
+    return;
+  }
+  await runOnce(`activate:${item.id}`, async () => {
+    await upsertItem({ id: item.id, free_active: true, free_archived: false });
+    await reloadAppData();
+    handleSearchInput();
+  });
 };
 
 const afterUnlockChanged = async () => {
@@ -300,7 +367,7 @@ const stripAccents = (str) => {
 const compareItemsAlphabetically = (a, b) => {
   const nameA = (a && (a.nome || a.name)) || '';
   const nameB = (b && (b.nome || b.name)) || '';
-  return String(nameA).localeCompare(String(nameB), (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' });
+  return String(nameA).localeCompare(String(nameB), (window.I18N && window.I18N.getLanguageLocale ? window.I18N.getLanguageLocale() : 'pt-BR'), { sensitivity: 'base' });
 };
 
 const capitalize = (str) => {
@@ -409,7 +476,7 @@ const saveStoredMarket = (marketName) => {
   const exists = markets.some((m) => stripAccents(m) === stripAccents(clean));
   if (!exists) {
     markets.push(clean);
-    markets.sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' }));
+    markets.sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLanguageLocale ? window.I18N.getLanguageLocale() : 'pt-BR'), { sensitivity: 'base' }));
     localStorage.setItem(MARKETS_STORAGE_KEY, JSON.stringify(markets));
   }
 };
@@ -496,7 +563,7 @@ if (exportBackupBtn) {
         const dateStamp = new Date().toISOString().slice(0, 10);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${window.I18N && window.I18N.getLang() === 'pt-BR' ? 'tio-do-estoque' : 'entry-in-my-pantry'}-backup-${dateStamp}.json`;
+        a.download = `${window.I18N && window.I18N.getMarket && window.I18N.getMarket() === 'br' ? 'tio-do-estoque' : 'entry-in-my-pantry'}-backup-${dateStamp}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -540,7 +607,8 @@ if (importBackupBtn && importBackupFileInput) {
         const parsed = await parseAndValidateBackupFile(file);
         const result = await restorePortableBackupPayload(parsed, mode);
         setBackupStatus(tr('backup_restored_status', { count: result.restoredCount, skipped: result.skippedCount || 0, mode: tr(mode === 'replace' ? 'backup_mode_replace_short' : 'backup_mode_merge_short') })
-          + (result.skippedByLimit ? tr('backup_limit_skipped', { count: result.skippedByLimit, limit: pw() ? pw().FREE_CATALOG_LIMIT : 60 }) : ''));
+          + (result.skippedByLimit ? tr('backup_limit_skipped', { count: result.skippedByLimit, limit: freeLimit() }) : '')
+          + (result.blockedCount ? tr('backup_active_blocked_status', { active: result.activeCount, blocked: result.blockedCount, limit: freeLimit() }) : ''));
       } else {
         const text = await file.text();
         const parsed = JSON.parse(text);
@@ -612,6 +680,7 @@ const createPantryItemDirect = async (payload) => {
   }
 
   const existing = findCatalogItemByName(normName);
+  if (existing && !(await ensureItemUsable(existing))) return false;
   if (!guardNewCatalogItem(existing)) return false;
   const qtyToAdd = parseNonNegativeInt(payload.quantidadeAtual, 1);
   // Quick-add does not ask for a minimum: never wipe a configured threshold.
@@ -633,11 +702,13 @@ const createPantryItemDirect = async (payload) => {
         local: location,
         tipoContagem: unitType,
         list_status: existing.list_status === 'inactive' ? 'awaiting_storage' : existing.list_status,
+        free_active: true,
         is_deleted: false
       });
     } else {
       await upsertItem({
         name: normName,
+        free_active: true,
         current_qty: qtyToAdd,
         min_qty: minQty,
         local: location,
@@ -657,6 +728,8 @@ const createPantryItemDirect = async (payload) => {
 
 const updatePantryMinThreshold = async (itemId, nextMinQty) => {
   if (!itemId) return;
+  const target = catalogItems().find((it) => it.id === itemId);
+  if (target && !(await ensureItemUsable(target))) return;
   const minQty = parseNonNegativeInt(nextMinQty, 0);
 
   try {
@@ -673,6 +746,8 @@ const updatePantryMinThreshold = async (itemId, nextMinQty) => {
 
 const adjustPantryStock = async (itemId, currentQty, delta) => {
   if (!itemId) return;
+  const target = catalogItems().find((it) => it.id === itemId);
+  if (target && !(await ensureItemUsable(target))) return;
   const safeCurrent = parseNonNegativeInt(currentQty, 0);
   const nextQty = Math.max(0, safeCurrent + Math.trunc(delta));
 
@@ -693,12 +768,14 @@ const sendPantryItemToList = async (stockItem) => {
   if (!normName || isAlreadyInShoppingList(normName)) {
     return;
   }
+  if (!(await ensureItemUsable(stockItem))) return;
 
   try {
     await upsertItem({
       id: stockItem.id,
       name: normName,
       list_status: 'pending',
+      free_active: true,
       tipoContagem: stockItem.tipoContagem || DEFAULT_UNIT_LABEL,
       is_deleted: false
     });
@@ -762,6 +839,7 @@ const createActivePantryCard = (item) => {
         <button type="button" class="suggestion-add-btn pantry-to-list-btn" ${alreadyInList ? 'disabled' : ''}>
           ${escapeHtml(alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn'))}
         </button>
+        ${isUnlocked() ? '' : `<button type="button" class="secondary-btn pantry-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`}
         <button type="button" class="secondary-btn pantry-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">${escapeHtml(tr('delete_item_btn'))}</button>
       </div>
     </div>
@@ -807,6 +885,10 @@ const createActivePantryCard = (item) => {
     addToListBtn.addEventListener('click', () => sendPantryItemToList(item));
   }
 
+  const archiveBtn = li.querySelector('.pantry-archive-btn');
+  if (archiveBtn) {
+    archiveBtn.addEventListener('click', () => archiveCatalogItem(item));
+  }
   const deleteBtn = li.querySelector('.pantry-delete-btn');
   if (deleteBtn) {
     deleteBtn.addEventListener('click', () => deleteCatalogItem(item));
@@ -833,6 +915,7 @@ const createZeroStockCard = (item) => {
         <button type="button" class="suggestion-add-btn pantry-to-list-btn" ${alreadyInList ? 'disabled' : ''}>
           ${escapeHtml(alreadyInList ? tr('in_list_btn') : tr('add_to_list_btn'))}
         </button>
+        ${isUnlocked() ? '' : `<button type="button" class="secondary-btn pantry-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`}
         <button type="button" class="secondary-btn pantry-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">${escapeHtml(tr('delete_item_btn'))}</button>
       </div>
     </div>
@@ -848,12 +931,55 @@ const createZeroStockCard = (item) => {
     addToListBtn.addEventListener('click', () => sendPantryItemToList(item));
   }
 
+  const archiveBtn = li.querySelector('.pantry-archive-btn');
+  if (archiveBtn) {
+    archiveBtn.addEventListener('click', () => archiveCatalogItem(item));
+  }
   const deleteBtn = li.querySelector('.pantry-delete-btn');
   if (deleteBtn) {
     deleteBtn.addEventListener('click', () => deleteCatalogItem(item));
   }
 
   return li;
+};
+
+const createBlockedItemCard = (item) => {
+  const normName = normalizeStr(item.nome || item.name);
+  const qty = parseNonNegativeInt(item.current_qty ?? item.quantidadeAtual, 0);
+  const li = document.createElement('li');
+  li.className = 'shopping-item blocked-item';
+  li.innerHTML = `
+    <div class="item-top-row">
+      <div>
+        <span class="item-name">${escapeHtml(capitalize(normName))}</span>
+        <span class="badge-promo-only">${escapeHtml(tr('blocked_item_badge'))}</span>
+      </div>
+    </div>
+    <div class="price-hint"><strong>${qty}</strong> ${escapeHtml(displayUnitLabel(item.tipoContagem || DEFAULT_UNIT_LABEL))}</div>
+    <div class="price-hint">${buildPriceSummaryHTML(item)}</div>
+    <div class="pantry-card-actions">
+      <span></span>
+      <div class="pantry-right-actions">
+        <button type="button" class="suggestion-add-btn blocked-activate-btn" title="${escapeHtml(tr('activate_item_title'))}">${escapeHtml(tr('activate_item_btn'))}</button>
+        <button type="button" class="secondary-btn pantry-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">${escapeHtml(tr('delete_item_btn'))}</button>
+      </div>
+    </div>
+  `;
+  li.querySelector('.blocked-activate-btn').addEventListener('click', () => activateCatalogItem(item));
+  li.querySelector('.pantry-delete-btn').addEventListener('click', () => deleteCatalogItem(item));
+  return li;
+};
+
+const renderBlockedItems = () => {
+  const section = document.getElementById('blockedItemsSection');
+  const list = document.getElementById('blockedItemsList');
+  const heading = document.getElementById('blockedItemsHeading');
+  if (!section || !list) return;
+  const blocked = blockedCatalogItems().slice().sort(compareItemsAlphabetically);
+  section.classList.toggle('hidden', blocked.length === 0);
+  if (heading) heading.textContent = tr('blocked_items_heading', { count: blocked.length });
+  list.innerHTML = '';
+  blocked.forEach((item) => list.appendChild(createBlockedItemCard(item)));
 };
 
 const renderPantryInventory = () => {
@@ -963,6 +1089,7 @@ const renderPantryInventory = () => {
       pantryListUI.appendChild(createActivePantryCard(item));
     });
   }
+  renderBlockedItems();
 };
 
 // =================================================================
@@ -971,7 +1098,28 @@ const renderPantryInventory = () => {
 const reloadAppData = async () => {
   try {
     await openDatabase();
-    const items = await getAllItems();
+    let items = await getAllItems();
+    // Legacy over-limit catalogs (pre active/blocked rule): assign flags
+    // once and persist only the changes. Explicitly archived/blocked items
+    // are never auto-promoted; the user chooses who uses the free slots.
+    if (!isUnlocked() && pw() && pw().assignFreeActive) {
+      // If a market limit is raised later (e.g. 60 -> 100 test), items
+      // blocked only by the old limit are promoted up to the new cap;
+      // items the user archived stay archived.
+      let previousLimit = 0;
+      try { previousLimit = Number(localStorage.getItem(FREE_LIMIT_APPLIED_KEY)) || 0; } catch (_e) { /* ignore */ }
+      const normalized = pw().assignFreeActive(items, false, freeLimit(), {
+        promoteBlocked: previousLimit > 0 && freeLimit() > previousLimit
+      });
+      const changed = normalized.filter((it, i) =>
+        it.free_active !== items[i].free_active
+        || Boolean(it.free_archived) !== Boolean(items[i].free_archived));
+      for (const it of changed) {
+        await upsertItem({ id: it.id, free_active: it.free_active, free_archived: Boolean(it.free_archived) });
+      }
+      try { localStorage.setItem(FREE_LIMIT_APPLIED_KEY, String(freeLimit())); } catch (_e) { /* ignore */ }
+      if (changed.length) items = await getAllItems();
+    }
 
     catalogCache.clear();
     activeListNames.clear();
@@ -1005,12 +1153,17 @@ const reloadAppData = async () => {
         // ('only buy on sale' preference); they are independent flags.
         soNaPromo: Boolean(item.soNaPromo),
         is_promo: Boolean(item.is_promo),
+        free_active: item.free_active,
+        free_archived: Boolean(item.free_archived),
         tipoContagem: item.tipoContagem || DEFAULT_UNIT_LABEL,
         timestamp: item.updated_at || Date.now()
       };
 
       catalogCache.set(normName, enriched);
 
+      // Blocked extras stay in catalog/history (search + blocked section)
+      // but never enter the usable shopping list/cart or pantry stock UI.
+      if (!isItemUsable(enriched)) return;
       if (enriched.list_status === 'pending') {
         activeListNames.add(normName);
         currentPendingDocs.push(enriched);
@@ -1087,20 +1240,25 @@ const handleSearchInput = () => {
         const keyNoAccents = stripAccents(normName);
         const alreadyInList = isAlreadyInShoppingList(normName);
         const promoBadge = prod.soNaPromo ? `<span class="badge-promo-only">${escapeHtml(tr('promo_only_badge'))}</span>` : '';
+        const blocked = !isItemUsable(prod);
+        const blockedBadge = blocked ? `<span class="badge-promo-only">${escapeHtml(tr('blocked_item_badge'))}</span>` : '';
 
         const div = document.createElement('div');
         div.className = 'suggestion-item';
         div.innerHTML = `
           <div class="suggestion-info">
-            <div class="suggestion-title">${escapeHtml(capitalize(prod.nome))} ${promoBadge}</div>
+            <div class="suggestion-title">${escapeHtml(capitalize(prod.nome))} ${promoBadge} ${blockedBadge}</div>
             <div class="suggestion-prices">${buildPriceSummaryHTML(prod)}</div>
           </div>
           <div class="suggestion-actions">
             <button type="button" class="suggestion-dismiss-btn" title="${escapeHtml(tr('dismiss_suggestion_title'))}">${escapeHtml(tr('dismiss_btn'))}</button>
             <button type="button" class="suggestion-edit-btn" title="${escapeHtml(tr('edit_name_btn_title'))}" aria-label="${escapeHtml(tr('edit_name_btn_title'))}">✏️</button>
             <button type="button" class="suggestion-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">🗑️</button>
-            <button type="button" class="suggestion-add-btn" ${alreadyInList ? 'disabled' : ''}>
-              ${escapeHtml(alreadyInList ? tr('in_list_short') : tr('add_to_list_btn'))}
+            ${isUnlocked() ? '' : (blocked
+              ? `<button type="button" class="suggestion-activate-btn" title="${escapeHtml(tr('activate_item_title'))}">${escapeHtml(tr('activate_item_btn'))}</button>`
+              : `<button type="button" class="suggestion-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`)}
+            <button type="button" class="suggestion-add-btn" ${alreadyInList || blocked ? 'disabled' : ''}>
+              ${escapeHtml(blocked ? tr('blocked_item_action') : (alreadyInList ? tr('in_list_short') : tr('add_to_list_btn')))}
             </button>
           </div>
         `;
@@ -1118,8 +1276,12 @@ const handleSearchInput = () => {
           deleteCatalogItem(prod);
         });
 
+        const activateBtn = div.querySelector('.suggestion-activate-btn');
+        if (activateBtn) activateBtn.addEventListener('click', () => activateCatalogItem(prod));
+        const archiveBtn = div.querySelector('.suggestion-archive-btn');
+        if (archiveBtn) archiveBtn.addEventListener('click', () => archiveCatalogItem(prod));
         const addBtn = div.querySelector('.suggestion-add-btn');
-        if (!alreadyInList) {
+        if (!alreadyInList && !blocked) {
           addBtn.addEventListener('click', () => addItemToShoppingList(normName));
         }
 
@@ -1177,12 +1339,14 @@ const addItemToShoppingList = async (normalizedName, isPromoOnlyFlag = false) =>
 
   try {
     const existing = findCatalogItemByName(normName);
+    if (existing && !(await ensureItemUsable(existing))) return false;
     if (!guardNewCatalogItem(existing)) return false;
 
     await upsertItem({
       ...(existing || {}),
       id: existing ? existing.id : undefined,
       name: normName,
+      free_active: true,
       list_status: 'pending',
       soNaPromo: existing ? Boolean(existing.soNaPromo || isPromoOnlyFlag) : Boolean(isPromoOnlyFlag),
       // Adding to the list says nothing about the last purchase price:
@@ -1370,16 +1534,19 @@ const rememberImportedReceipt = (fingerprint) => {
 const importReceiptToPantry = async (reviewItems, marketName) => {
   const catalog = Array.from(catalogCache.values());
   const fullPlan = window.ScannerCamera.buildReceiptImportPlan(reviewItems, catalog);
-  // Free tier (incl. free NFC-e reading in Brazil): matched items always
-  // sum stock; NEW catalog items only up to the free limit. The rest is
-  // reported as skipped so the unlock (unlimited) keeps its value.
+  // Free tier (incl. free NFC-e reading in the Brazil market): active
+  // matched items always sum stock. New items and blocked matched items
+  // need a free ACTIVE slot (per-market limit); the rest is reported as
+  // skipped — blocked items stay visible, never silently used.
   let plan = fullPlan;
   let skipped = 0;
   if (!isUnlocked() && pw()) {
-    let slots = pw().remainingFreeSlots(catalogCache.size, false);
+    let slots = pw().remainingFreeSlots(activeCount(), false);
     plan = [];
     [...fullPlan].sort((a, b) => Number(a.isNew) - Number(b.isNew)).forEach((op) => {
-      if (!op.isNew) { plan.push(op); return; }
+      const existing = op.existingId ? catalog.find((c) => c.id === op.existingId) : null;
+      const needsSlot = op.isNew || (existing && !isItemUsable(existing));
+      if (!needsSlot) { plan.push(op); return; }
       if (slots > 0) { slots -= 1; plan.push(op); } else { skipped += 1; }
     });
   }
@@ -1395,6 +1562,7 @@ const importReceiptToPantry = async (reviewItems, marketName) => {
       name: op.nome,
       current_qty: op.nextQty,
       list_status: 'awaiting_storage',
+      free_active: true,
       local: (existing && existing.local) || op.localSugerido || DEFAULT_PANTRY_LOCATION,
       tipoContagem: (existing && existing.tipoContagem) || DEFAULT_UNIT_LABEL,
       is_deleted: false,
@@ -1536,8 +1704,8 @@ const renderReceiptReviewPanel = (containerEl, onDone) => {
 
 
 // =================================================================
-// NFC-E READER (Brasil): QR/chave -> SEFAZ -> mesma conferencia do scanner.
-// Gratis no plano basico (decisao 2027-01-01); visivel so em pt-BR.
+// NFC-E READER (mercado Brasil): QR/chave -> SEFAZ -> mesma conferencia do
+// scanner. Gratis no basico; visivel pelo MERCADO, em qualquer idioma.
 // =================================================================
 let nfceStream = null;
 let nfceScanTimer = null;
@@ -1645,9 +1813,9 @@ const startNfceCamera = async () => {
 const renderNfceVisibility = () => {
   const panel = document.getElementById('nfcePanel');
   if (!panel) return;
-  const isPt = window.I18N && window.I18N.getLang() === 'pt-BR';
-  panel.classList.toggle('hidden', !isPt);
-  if (!isPt) stopNfceCamera();
+  const isBr = window.I18N && window.I18N.isBrazilMarket && window.I18N.isBrazilMarket();
+  panel.classList.toggle('hidden', !isBr);
+  if (!isBr) stopNfceCamera();
 };
 
 const bindNfceUi = () => {
@@ -2012,6 +2180,7 @@ if (editNameForm) {
           mergedData.dataUltimaCompra = oldProd.dataUltimaCompra;
         }
 
+        mergedData.free_active = isUnlocked() || isItemUsable(oldProd) || isItemUsable(targetProd);
         if (oldProd.soNaPromo) mergedData.soNaPromo = true;
         mergedData.is_promo = Boolean(oldProd.is_promo || targetProd.is_promo);
         mergedData.current_qty = parseNonNegativeInt(targetProd.current_qty, 0) + parseNonNegativeInt(oldProd.current_qty, 0);
@@ -2049,7 +2218,7 @@ const loadMarketsDropdown = async () => {
     if (item.melhorMercadoNormal) marketsSet.add(item.melhorMercadoNormal);
   });
 
-  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR'), { sensitivity: 'base' }));
+  const markets = Array.from(marketsSet).sort((a, b) => a.localeCompare(b, (window.I18N && window.I18N.getLanguageLocale ? window.I18N.getLanguageLocale() : 'pt-BR'), { sensitivity: 'base' }));
 
   modalMarketSelect.innerHTML = '';
   const placeholderOpt = document.createElement('option');
@@ -2292,10 +2461,17 @@ const initI18nAndPersistence = () => {
   }
   if (langToggleBtn && window.I18N) {
     langToggleBtn.addEventListener('click', () => {
-      window.I18N.toggleLang();
+      window.I18N.toggleLang(); // language only; market stays
     });
   }
-  window.addEventListener('pantry:langchange', () => {
+  if (marketSelect && window.I18N) {
+    marketSelect.value = window.I18N.getMarket();
+    marketSelect.addEventListener('change', () => {
+      window.I18N.setMarket(marketSelect.value); // market only; language stays
+    });
+  }
+  const rerenderAfterSettingsChange = () => {
+    if (marketSelect && window.I18N) marketSelect.value = window.I18N.getMarket();
     switchTab(activeTab);
     renderShoppingAndCart();
     renderPantryInventory();
@@ -2307,7 +2483,9 @@ const initI18nAndPersistence = () => {
       loadMarketsDropdown();
       updateUnitPreview();
     }
-  });
+  };
+  window.addEventListener('pantry:langchange', rerenderAfterSettingsChange);
+  window.addEventListener('pantry:marketchange', rerenderAfterSettingsChange);
   // Ask the browser to keep local data (best-effort; may be denied silently).
   if (navigator.storage && typeof navigator.storage.persist === 'function') {
     navigator.storage.persist().catch(() => { /* best effort */ });

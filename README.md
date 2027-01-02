@@ -6,9 +6,10 @@ com histórico de preço por mercado, alerta de estoque mínimo, backup/restaura
 em JSON e scanner de recibo opcional com a chave do próprio usuário
 (BYOK — Bring Your Own Key).
 
-> Nomes por mercado: **Entry in my Pantry** (Canadá), **Tio do Estoque**
-> (Brasil) e **Pantry** nos demais países. É o mesmo app, com
-> tradução/localização PT-BR ⇄ EN.
+> Nomes por mercado: **Entry in my Pantry** (Canadá/EUA/Quebec) e
+> **Tio do Estoque** (Brasil). É o mesmo app: **idioma** (PT/EN/FR, só
+> traduz a tela) e **país/mercado** (Brasil/Canadá/EUA/Quebec, define
+> moeda, preço, formatos e recursos) são configurações separadas.
 
 ## Como rodar localmente
 
@@ -56,8 +57,8 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 | `script.js` | Controlador principal: lista, carrinho, despensa, mercados, backup (UI), scanner (UI) |
 | `db-indexeddb.js` | Persistência local (IndexedDB): itens, tombstones, export/import atômico |
 | `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
-| `i18n.js` | Dicionário PT-BR/EN, detecção por `navigator.language`, persistência da escolha |
-| `paywall.js` | Freemium: limite de 60 itens gratuitos, desbloqueio único e camada de billing (Play Billing no nativo; simulação rotulada na web de teste) |
+| `i18n.js` | Dicionários PT/EN/FR + idioma e país/mercado separados, sugeridos pelo aparelho na 1ª abertura e persistidos |
+| `paywall.js` | Freemium: limite de itens ATIVOS por mercado (Canadá 60; Brasil/EUA 60 por enquanto, 100 em teste pendente), desbloqueio único e billing (Play Billing no nativo; simulação rotulada na web) |
 | `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK, extra do desbloqueio) |
 | `nfce.js` | Leitura de cupom NFC-e Brasil via QR/chave + consulta SEFAZ (grátis no básico) |
 | `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
@@ -83,20 +84,33 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
   trava contra duplo toque e aviso se o mesmo recibo já foi importado.
   A chave Gemini (BYOK) fica só no aparelho e é enviada no header
   `x-goog-api-key`, nunca na URL.
-- **Idioma:** botão EN/PT no cabeçalho, troca imediata e persistida; na
-  primeira abertura segue o idioma do navegador.
+- **Idioma × país/mercado:** configurações separadas no cabeçalho. O botão
+  de idioma (PT/EN/FR) só traduz a tela; o seletor de país/mercado
+  (Brasil/Canadá/EUA/Quebec) define moeda, preço do desbloqueio, formatos
+  e recursos (NFC-e só no mercado Brasil, em qualquer idioma). Na primeira
+  abertura ambos são sugeridos pelo idioma do aparelho, sem GPS; valores
+  antigos salvos (pt-BR/en/en-US/fr-CA) migram para o par equivalente.
+  Ex.: no Canadá, app em português com mercado Canadá (CA$, sem NFC-e).
 
-- **Modelo comercial (decisão do dono, 2026-12-31, após pesquisa de
-  mercado):** download grátis + desbloqueio único (teste CA$ 4,99; en-US/USD
-  suportado com rótulo de teste US$ 4,99, preços BR/US localizados manualmente). Grátis para sempre: lista ilimitada, até 60 itens
-  de catálogo e backup/exportação/importação/exclusão sempre grátis. No
-  Brasil, a leitura de cupom NFC-e pelo QR Code (consulta à SEFAZ de PR, PE,
-  RJ, RS e SP, sem chave de API) também é grátis no plano básico; o
-  desbloqueio libera itens ilimitados + histórico/preços + foto do recibo
-  com IA BYOK (o extra pago — nunca cobramos pela leitura NFC-e). Ao bater no limite só
-  não adiciona item novo — nunca somente-leitura. Na web de teste o
-  desbloqueio é simulação rotulada, sem cobrança; no app Android a cobrança
-  é via Google Play Billing.
+- **Modelo comercial (decisões do dono, 2026-12-31 e 2027-01-01, após
+  pesquisas de mercado):** download grátis + desbloqueio único localizado
+  por mercado (Canadá/Quebec CA$ 4,99 no lançamento → CA$ 7,99 planejado;
+  EUA US$ 9,99 com promo de lançamento a definir; Brasil R$ 9,90 →
+  R$ 14,90 planejado). Grátis para sempre: lista ilimitada, até o limite
+  de itens **ativos** do mercado (Canadá 60; Brasil/EUA 60 por enquanto,
+  com 100 como teste pendente — trocar é só mudar a configuração por
+  mercado em `paywall.js`) e backup/exportação/importação/exclusão sempre
+  grátis. No mercado Brasil, a leitura de cupom NFC-e pelo QR Code
+  (consulta à SEFAZ de PR, PE, RJ, RS e SP, sem chave de API) também é
+  grátis no básico; o desbloqueio libera todos os itens + histórico/preços
+  + foto do recibo com IA BYOK (o extra pago — nunca cobramos pela leitura
+  NFC-e). **Backup acima do limite:** todos os itens entram e ficam
+  visíveis no catálogo/histórico e no backup, mas só o limite fica ativo/
+  usável na lista de uma vez; excedentes ficam visíveis, porém bloqueados,
+  até arquivar/excluir ativos para liberar vaga e ativar os escolhidos, ou
+  desbloquear (libera todos na hora). Nunca somente-leitura total. Na web
+  de teste o desbloqueio é simulação rotulada, sem cobrança; no Android a
+  cobrança é via Google Play Billing.
 
 ## Copyright
 
