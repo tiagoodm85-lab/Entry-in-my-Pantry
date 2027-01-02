@@ -128,7 +128,7 @@ const backupRestoreMode = document.getElementById('backupRestoreMode');
 const backupStatusText = document.getElementById('backupStatusText');
 
 // =================================================================
-// FREEMIUM PAYWALL (hybrid: per-market free ACTIVE-item limit, Canada 60;
+// FREEMIUM PAYWALL (hybrid: 60 free ACTIVE items in every market,
 // Brazil-market NFC-e QR reading free in the basic plan; unlock = every item
 // free + history/prices + BYOK photo; backup/export/import/delete always
 // free. Extras over the limit stay visible in catalog/history but blocked
@@ -170,6 +170,16 @@ const renderPaywallTexts = () => {
   });
   const priceEl = document.getElementById('paywallPrice');
   if (priceEl) priceEl.textContent = tr('paywall_price', { price });
+  // Market note (decision 2027-01-02): US launch promo / Brazil Pix.
+  // Follows the MARKET, translated in the interface language.
+  const marketNote = document.getElementById('paywallMarketNote');
+  if (marketNote) {
+    const market = window.I18N && window.I18N.getMarket ? window.I18N.getMarket() : '';
+    const noteKey = market === 'us' ? 'paywall_market_note_us'
+      : market === 'br' ? 'paywall_market_note_br' : '';
+    marketNote.textContent = noteKey ? tr(noteKey) : '';
+    marketNote.classList.toggle('hidden', !noteKey);
+  }
   const unlockBtn = document.getElementById('paywallUnlockBtn');
   if (unlockBtn) unlockBtn.textContent = tr('paywall_unlock_btn', { price });
   const simNote = document.getElementById('paywallSimulationNote');

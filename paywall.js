@@ -24,10 +24,10 @@
 (function (global) {
   "use strict";
 
-  // Free ACTIVE-item limit is per-MARKET configuration (decision
-  // 2027-01-01): Canada/Quebec 60; Brazil and US keep 60 for now, with 100
-  // as a registered pending test — changing a number here is enough, the
-  // active/blocked rule itself does not change.
+  // Free ACTIVE-item limit is per-MARKET configuration. Decision
+  // 2027-01-02 (Tiago): 60 active items in EVERY market (Brazil, Canada,
+  // US and Quebec) — no 100-item test. The per-market numbers stay here so
+  // a future decision changes one number, not the active/blocked rule.
   var FREE_LIMITS_BY_MARKET = { br: 60, ca: 60, us: 60, qc: 60 };
   var FREE_CATALOG_LIMIT = FREE_LIMITS_BY_MARKET.ca; // Canada default/compat
   function getFreeLimit(market) {
@@ -42,13 +42,18 @@
   var PRICE_LABEL = "CA$ 4.99";
   // Display label per market. Final localized prices are set in Google Play
   // per country; these labels mirror the decided price until then (US full
-  // price US$ 9.99 decided 2027-01-01, with a cheaper launch promotion to
-  // be defined; shown as US$ 9.99 test label). Brazil launch price
+  // price US$ 9.99; launch promotion US$ 6.99 for the first 4 weeks decided
+  // 2027-01-02 — the paywall shows the full price plus a promotion note,
+  // never a fake anchor/strikethrough). Brazil launch price
   // R$ 9,90 decided 2027-01-01 (full price planned R$ 14,90).
   // Price follows the MARKET (br/ca/us/qc), never the interface language.
   // Legacy language codes are still accepted as arguments for old callers.
   var PRICE_LABELS = { br: "R$ 9,90", ca: "CA$ 4.99", us: "US$ 9.99", qc: "4,99 $",
     "pt-BR": "R$ 9,90", en: "CA$ 4.99", "en-US": "US$ 9.99", "fr-CA": "4,99 $" };
+  // US launch promotion (decision 2027-01-02): US$ 6.99 for 4 weeks, then
+  // the full US$ 9.99. Configured in Google Play at launch; the note in the
+  // paywall (i18n paywall_market_note_us) mirrors it until then.
+  var US_LAUNCH_PROMO = { priceLabel: "US$ 6.99", weeks: 4, fullPriceLabel: "US$ 9.99" };
   function getPriceLabel(market) {
     var key = market || (global.I18N && global.I18N.getMarket ? global.I18N.getMarket() : "ca");
     return PRICE_LABELS[key] || PRICE_LABEL;
@@ -279,6 +284,7 @@
     PRODUCT_ID: PRODUCT_ID,
     PRICE_LABEL: PRICE_LABEL,
     getPriceLabel: getPriceLabel,
+    US_LAUNCH_PROMO: US_LAUNCH_PROMO,
     ENTITLEMENT_KEY: ENTITLEMENT_KEY,
     OFFER_FLAGS_KEY: OFFER_FLAGS_KEY,
     getEntitlement: getEntitlement,
