@@ -1497,7 +1497,6 @@ const handleSearchInput = () => {
           <div class="suggestion-actions">
             <button type="button" class="suggestion-dismiss-btn" title="${escapeHtml(tr('dismiss_suggestion_title'))}">${escapeHtml(tr('dismiss_btn'))}</button>
             <button type="button" class="suggestion-edit-btn" title="${escapeHtml(tr('edit_name_btn_title'))}" aria-label="${escapeHtml(tr('edit_name_btn_title'))}">✏️</button>
-            <button type="button" class="suggestion-delete-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(normName) }))}">🗑️</button>
             ${isUnlocked() ? '' : (blocked
               ? `<button type="button" class="suggestion-activate-btn" title="${escapeHtml(tr('activate_item_title'))}">${escapeHtml(tr('activate_item_btn'))}</button>`
               : `<button type="button" class="suggestion-archive-btn" title="${escapeHtml(tr('archive_item_title'))}">${escapeHtml(tr('archive_item_btn'))}</button>`)}
@@ -1515,10 +1514,6 @@ const handleSearchInput = () => {
 
         div.querySelector('.suggestion-edit-btn').addEventListener('click', () => {
           openEditNameModal(normName, prod.id);
-        });
-
-        div.querySelector('.suggestion-delete-btn').addEventListener('click', () => {
-          deleteCatalogItem(prod);
         });
 
         const activateBtn = div.querySelector('.suggestion-activate-btn');
@@ -1656,7 +1651,6 @@ const renderShoppingAndCart = () => {
         </div>
         <div class="item-row-actions">
           <button type="button" class="edit-item-btn" title="${escapeHtml(tr('edit_name_short_title'))}" aria-label="${escapeHtml(tr('edit_name_short_title'))}">✏️</button>
-          <button type="button" class="delete-catalog-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(item.nome) }))}">${escapeHtml(tr('delete_catalog_btn_short'))}</button>
           <button type="button" class="delete-item-btn" title="${escapeHtml(tr('remove_from_list_title'))}" aria-label="${escapeHtml(tr('remove_from_list_aria', { name: capitalize(item.nome) }))}">${escapeHtml(tr('remove_from_list_btn'))}</button>
         </div>
       </div>
@@ -1677,7 +1671,6 @@ const renderShoppingAndCart = () => {
       await reloadAppData();
     });
 
-    li.querySelector('.delete-catalog-btn').addEventListener('click', () => deleteCatalogItem(prod));
     const quickBuyBtn = li.querySelector('.quick-buy-button');
     if (quickBuyBtn) {
       quickBuyBtn.addEventListener('click', () => quickBuyItem(prod));
