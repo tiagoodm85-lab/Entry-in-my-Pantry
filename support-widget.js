@@ -40,7 +40,7 @@
     const raw = global.I18N && typeof global.I18N.getLang === "function"
       ? global.I18N.getLang()
       : "pt-BR";
-    return raw === "en" ? "en" : "pt-BR";
+    return (raw === "en" || raw === "en-US") ? "en" : "pt-BR";
   }
 
   function getFaqLangField() {

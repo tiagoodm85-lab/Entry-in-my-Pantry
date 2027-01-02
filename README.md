@@ -86,8 +86,8 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
   primeira abertura segue o idioma do navegador.
 
 - **Modelo comercial (decisão do dono, 2026-12-31, após pesquisa de
-  mercado):** download grátis + desbloqueio único (teste CA$ 4,99, preço BR
-  localizado manualmente). Grátis para sempre: lista ilimitada, até 60 itens
+  mercado):** download grátis + desbloqueio único (teste CA$ 4,99; en-US/USD
+  suportado com rótulo de teste US$ 4,99, preços BR/US localizados manualmente). Grátis para sempre: lista ilimitada, até 60 itens
   de catálogo e backup/exportação/importação/exclusão sempre grátis; o
   desbloqueio libera itens ilimitados + scanner BYOK. Ao bater no limite só
   não adiciona item novo — nunca somente-leitura. Na web de teste o

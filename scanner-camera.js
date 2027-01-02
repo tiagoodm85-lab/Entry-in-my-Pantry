@@ -167,9 +167,14 @@
    * @returns {string} System/user prompt for Gemini Vision.
    */
   function buildReceiptPrompt() {
+    var lang = (typeof window !== "undefined" && window.I18N && window.I18N.getLang)
+      ? window.I18N.getLang() : "pt-BR";
+    var nameLang = lang === "fr-CA" ? "Quebec French (e.g., Lait, Fromage, Tomate)"
+      : (lang === "en" || lang === "en-US") ? "English (e.g., Milk, Cheese, Tomato)"
+      : "Portuguese (e.g., Leite, Queijo, Tomate)";
     return [
-      "You are an expert grocery receipt parser for Canadian and Brazilian supermarkets",
-      "(e.g., Walmart, No Frills, Food Basics, Sobeys, Costco, Zehrs, Superstore).",
+      "You are an expert grocery receipt parser for Canadian, US and Brazilian supermarkets",
+      "(e.g., Walmart, Target, Kroger, Safeway, Publix, Trader Joe's, Whole Foods, Aldi, Costco, No Frills, Sobeys, Superstore).",
       "Analyze the receipt image and return ONLY valid JSON matching this exact schema:",
       "{",
       '  "mercadoDetectado": "Store name or empty string",',
@@ -177,7 +182,7 @@
       '  "itens": [',
       "    {",
       '      "textoOriginal": "Exact line printed on receipt",',
-      '      "nome": "Clean human-readable product name in Portuguese (e.g., Leite, Queijo, Tomate)",',
+      '      "nome": "Clean human-readable product name in ' + nameLang + '",',
       '      "nomeNormalizado": "lowercase ascii normalized name",',
       '      "quantidadeComprada": 1,',
       '      "precoUnitario": null,',
@@ -192,11 +197,11 @@
       "  ]",
       "}",
       "Rules:",
-      "- Exclude taxes (HST/GST), subtotals, totals, payment lines, loyalty points, and discounts.",
-      "- Translate cryptic receipt abbreviations (e.g., 'GRT VAL MLK 2%' -> 'Leite').",
+      "- Exclude taxes (sales tax, HST/GST/PST/QST), bottle/container deposits (CRV, deposit), subtotals, totals, payment lines, loyalty points, coupons, savings and discounts. US receipts list sales tax separately after the subtotal: never add tax or deposits to item prices; keep the printed pre-tax item price.",
+      "- Translate cryptic receipt abbreviations into the product-name language above (e.g., 'GRT VAL MLK 2%' -> whole milk).",
       "- quantidadeComprada MUST be a positive whole integer (packages/units bought). Use explicit multipliers (e.g., '2 x', '3 @') when present.",
       "- Extract precoUnitario (price per unit) and precoTotal (line total) as numbers when printed; null when absent. Never invent prices.",
-      "- Extract weight/volume (kg, g, lb, L, ml) into volumePorUnidade (number) and unidadeMedida (string) ONLY as reference metadata.",
+      "- Extract weight/volume (kg, g, oz, lb, L, ml, fl oz, gal) into volumePorUnidade (number) and unidadeMedida (string) ONLY as reference metadata.",
       "- localSugerido must be one of: geladeira, despensa, freezer, fruteira.",
       "- tipoItem must be one of: alimento, bebida, limpeza, higiene, outro.",
       "- Set requerRevisao to true whenever confianca < 0.75 or when text is blurry/ambiguous.",
