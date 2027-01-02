@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "appName": "Entry in my Pantry",
   "faqs": [
     {
@@ -33,11 +33,42 @@
       }
     },
     {
+      "id": "nfce-gratis",
+      "category": "scanner",
+      "pt": {
+        "question": "A leitura do cupom NFC-e é grátis mesmo? Preciso de chave?",
+        "answer": "É grátis no plano básico e não precisa de chave de API. Na aba Despensa, toque em \"Ler QR do cupom\" ou cole a URL do QR Code/chave de 44 dígitos: o app consulta a SEFAZ do estado (PR, PE, RJ, RS e SP automáticos), você confere os itens e guarda na despensa. O CPF do cupom é descartado e nada sai do aparelho além da consulta oficial. Em DF/MG a SEFAZ pede captcha, que não automatizamos; nesses casos, confira no site oficial ou use a foto do recibo com IA, que é o extra do desbloqueio.",
+        "keywords": [
+          "nfce",
+          "nfc-e",
+          "cupom",
+          "qr",
+          "qrcode",
+          "gratis",
+          "sefaz",
+          "chave de acesso",
+          "sem chave"
+        ]
+      },
+      "en": {
+        "question": "Is NFC-e receipt reading really free? Do I need a key?",
+        "answer": "In Brazil it is free in the basic plan and needs no API key. In the Pantry tab, tap the QR reader or paste the QR Code URL/44-digit key: the app checks the state tax portal (PR, PE, RJ, RS and SP automatic), you review the items and save them. The receipt CPF is discarded. The AI receipt photo is the paid unlock extra.",
+        "keywords": [
+          "nfce",
+          "receipt",
+          "qr",
+          "free",
+          "brazil",
+          "tax portal"
+        ]
+      }
+    },
+    {
       "id": "byok-receipt-scanner",
       "category": "scanner",
       "pt": {
-        "question": "Como funciona o scanner de recibo (BYOK)?",
-        "answer": "BYOK (Bring Your Own Key — trazer sua própria chave de API) significa que você pode usar sua própria chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra. A chave fica salva apenas no seu aparelho e é usada para ler a foto do recibo; você confere os itens numa tela editável e, ao confirmar, eles vão para a despensa somando o estoque.",
+        "question": "O scanner por foto com IA (BYOK) é o extra do desbloqueio?",
+        "answer": "Sim: a foto do recibo com IA é o extra do desbloqueio único. BYOK (Bring Your Own Key — sua própria chave de API) significa usar sua chave gratuita do Google AI Studio no botão ⚙️ dentro de Finalizar Compra; a chave fica só no seu aparelho. Importante: no Brasil, a leitura do cupom NFC-e pelo QR Code é GRÁTIS no plano básico, sem chave nenhuma — você não paga por ela. O desbloqueio libera itens ilimitados, histórico/preços e essa foto com IA.",
         "keywords": [
           "scanner",
           "recibo",
@@ -46,7 +77,10 @@
           "byok",
           "chave",
           "api",
-          "gemini"
+          "gemini",
+          "desbloqueio",
+          "extra",
+          "pago"
         ]
       },
       "en": {

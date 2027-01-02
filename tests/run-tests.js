@@ -118,7 +118,7 @@ class FakeFileReader {
 function makeContext({ lang = "pt-BR", storage = makeLocalStorage() } = {}) {
   const listeners = {};
   const ctx = {
-    console,
+    console, URL, URLSearchParams, AbortController,
     setTimeout, clearTimeout, queueMicrotask,
     localStorage: storage,
     indexedDB: makeFakeIndexedDB(),
@@ -519,11 +519,118 @@ const item = (over = {}) => ({
     assert.ok(read("sw.js").includes("./paywall.js"), "paywall cached offline");
   });
 
+
+  console.log("nfce brasil (leitura gratis, sem chave)");
+  const NFCE_KEYS = {
+    SP: "35260112345678000190650010000001231123456789",
+    PR: "41260112345678000190650010000001231123456786",
+    RS: "43260112345678000190650010000001231123456780",
+    RJ: "33260112345678000190650010000001231123456784",
+    PE: "26260112345678000190650010000001231123456780",
+    DF: "53260112345678000190650010000001231123456787",
+    MG: "31260112345678000190650010000001231123456780"
+  };
+  const danfeItem = (nome, qtd, un, vlUnit, total) =>
+    `<tr><td><span class="txtTit">${nome}</span><span class="RCod">(Codigo: 123)</span>` +
+    `<span class="Rqtd"><strong>Qtde.:</strong>${qtd}</span>` +
+    `<span class="RUN"><strong>UN:</strong> ${un}</span>` +
+    `<span class="RvlUnit"><strong>Vl. Unit.:</strong> ${vlUnit}</span></td>` +
+    `<td class="valor">${total}</td></tr>`;
+  const NFCE_FIXTURES = {
+    SP: `<html><body><div class="txtTopo">MERCADO BOM PRECO LTDA</div><table>` +
+      danfeItem("LEITE INTEGRAL 1L", "2", "UN", "3,49", "6,98") +
+      danfeItem("ARROZ BRANCO 5KG", "1", "UN", "24,90", "24,90") +
+      `</table><div>CPF do consumidor: 123.456.789-09</div></body></html>`,
+    PR: `<html><body><span class="txtTopo">SUPERMERCADO PARANA</span><table>` +
+      danfeItem("CAFE TORRADO 500G", "1", "UN", "18,99", "18,99") + `</table></body></html>`,
+    RS: `<html><body><div class="txtTopo">MERCADO GAUCHO</div><table>` +
+      danfeItem("BANANA PRATA", "0,500", "KG", "6,00", "3,00") + `</table></body></html>`,
+    RJ: `<html><body><div class="txtTopo">MERCADO CARIOCA</div><table>` +
+      danfeItem("FEIJAO PRETO 1KG", "3", "UN", "7,50", "22,50") + `</table></body></html>`,
+    PE: `<html><body><div class="txtTopo">MERCADO RECIFE</div><table>` +
+      danfeItem("ACUCAR CRISTAL 1KG", "2", "UN", "4,29", "8,58") + `</table></body></html>`
+  };
+  await test("access key validates DV/modelo/UF and rejects tampering", async () => {
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    const info = nctx.NfceReader.parseAccessKey(NFCE_KEYS.SP);
+    assert.strictEqual(info.uf, "SP"); assert.strictEqual(info.modelo, "65");
+    const spaced = NFCE_KEYS.SP.replace(/(\d{4})/g, "$1 ").trim();
+    assert.strictEqual(nctx.NfceReader.parseAccessKey(spaced).chave, NFCE_KEYS.SP);
+    assert.throws(() => nctx.NfceReader.parseAccessKey(NFCE_KEYS.SP.slice(0, 43) + "0"),
+      (e) => e.code === "invalid_key");
+    assert.throws(() => nctx.NfceReader.parseAccessKey("123"), (e) => e.code === "invalid_key");
+  });
+  await test("QR payload: official URL kept, untrusted host and DF/MG refused", async () => {
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    const url = "https://www.nfce.fazenda.sp.gov.br/qrcode?p=" + NFCE_KEYS.SP + "|2|1|1|ABC123";
+    const parsed = nctx.NfceReader.parseQrPayload(url);
+    assert.strictEqual(parsed.uf, "SP"); assert.ok(parsed.urlConsulta.includes("ABC123"));
+    assert.throws(() => nctx.NfceReader.parseQrPayload(
+      "https://evil.example.com/qrcode?p=" + NFCE_KEYS.SP + "|2|1|1|ABC"),
+      (e) => e.code === "untrusted_host");
+    assert.throws(() => nctx.NfceReader.parseQrPayload(NFCE_KEYS.DF), (e) => e.code === "manual_uf");
+    assert.throws(() => nctx.NfceReader.parseQrPayload(NFCE_KEYS.MG), (e) => e.code === "manual_uf");
+    const byKey = nctx.NfceReader.parseQrPayload(NFCE_KEYS.PR);
+    assert.ok(byKey.urlConsulta.includes("fazenda.pr.gov.br"));
+    assert.throws(() => nctx.NfceReader.parseQrPayload(
+      "https://www.nfce.fazenda.sp.gov.br/qrcode?p=" + NFCE_KEYS.SP + "|2|2|1|ABC"),
+      (e) => e.code === "homologacao");
+  });
+  await test("parsers extract items for SP/PR/RS/RJ/PE fixtures; CPF discarded", async () => {
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    for (const uf of ["SP", "PR", "RS", "RJ", "PE"]) {
+      const r = nctx.NfceReader.parseConsultaHtml(NFCE_FIXTURES[uf], uf);
+      assert.ok(r.itens.length >= 1, uf + " items");
+      assert.ok(r.mercadoDetectado.length >= 3, uf + " mercado");
+      assert.ok(!JSON.stringify(r).includes("123.456.789"), uf + " cpf leaked");
+      assert.ok(!JSON.stringify(r).includes("12345678909"), uf + " cpf digits leaked");
+    }
+    const sp = nctx.NfceReader.parseConsultaHtml(NFCE_FIXTURES.SP, "SP");
+    assert.strictEqual(sp.itens[0].nome, "leite integral 1l");
+    assert.strictEqual(sp.itens[0].quantidadeComprada, 2);
+    assert.strictEqual(sp.itens[0].precoUnitario, 3.49);
+    const rs = nctx.NfceReader.parseConsultaHtml(NFCE_FIXTURES.RS, "RS");
+    assert.strictEqual(rs.itens[0].quantidadeComprada, 1); // 0,5 kg -> 1 unidade
+    assert.strictEqual(rs.itens[0].precoUnitario, 3.00);    // valor total pago
+  });
+  await test("consultarCupom end-to-end with fake transport; fingerprint by chave", async () => {
+    const nctx = makeContext(); load(nctx, "nfce.js");
+    const res = await nctx.NfceReader.consultarCupom(NFCE_KEYS.SP, {
+      fetchImpl: async () => ({ ok: true, status: 200, text: async () => NFCE_FIXTURES.SP })
+    });
+    assert.strictEqual(res.itens.length, 2);
+    assert.strictEqual(res.fingerprint, "nfce:" + NFCE_KEYS.SP);
+    await assert.rejects(
+      nctx.NfceReader.consultarCupom(NFCE_KEYS.SP, {
+        fetchImpl: async () => { throw new TypeError("Failed to fetch"); }
+      }), (e) => e.code === "cors_or_network");
+    await assert.rejects(
+      nctx.NfceReader.consultarCupom(NFCE_KEYS.SP, {
+        fetchImpl: async () => ({ ok: true, status: 200,
+          text: async () => "<html>Verificacao de seguranca captcha</html>" })
+      }), (e) => e.code === "captcha");
+  });
+  await test("NFC-e free in basic plan; photo BYOK is the unlock extra (pt-BR copy)", async () => {
+    const src = read("script.js");
+    const nfceSection = src.slice(src.indexOf("NFC-E READER"), src.indexOf("CHECKOUT MODAL"));
+    assert.ok(!nfceSection.includes("isUnlocked()"), "NFC-e never gated by unlock");
+    assert.ok(src.includes("remainingFreeSlots"), "free import respects catalog limit");
+    const ictx = makeContext({ lang: "pt-BR" }); load(ictx, "i18n.js");
+    assert.ok(ictx.I18N.t("nfce_heading").includes("grátis"));
+    assert.ok(ictx.I18N.t("paywall_body", { limit: 60 }).includes("NFC-e"));
+    assert.ok(ictx.I18N.t("paywall_body", { limit: 60 }).includes("grátis"));
+    assert.ok(ictx.I18N.t("paywall_byok_note").includes("grátis"));
+    assert.ok(read("index.html").includes('id="nfcePanel"'), "nfce panel present");
+    assert.ok(read("sw.js").includes("./nfce.js"), "nfce cached offline");
+    const kb = JSON.parse(read("support-kb.json"));
+    assert.ok(kb.faqs.some((f) => f.id === "nfce-gratis"), "faq nfce gratis");
+  });
+
   console.log("static checks");
-  await test("sw cache bumped to v11; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v11"));
+  await test("sw cache bumped to v13; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v13"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
-    for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js"]) {
+    for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
     }
   });

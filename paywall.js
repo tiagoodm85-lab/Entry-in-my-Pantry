@@ -3,9 +3,11 @@
  * 2026-12-31 after market research).
  *
  * Free forever: unlimited shopping list, up to 60 catalog items, and
- * backup/export/import/delete always free. One-time unlock (test price
+ * backup/export/import/delete always free. In Brazil, NFC-e QR receipt
+ * reading is also FREE in the basic plan (decision 2027-01-01: never charge
+ * for what the local competitor gives away). One-time unlock (test price
  * CA$ 4.99, localized manually per market) removes the catalog limit and
- * enables the BYOK receipt scanner. Hitting the limit only blocks adding a
+ * enables history/prices plus the BYOK photo receipt scanner. Hitting the limit only blocks adding a
  * NEW catalog item — existing data is never read-only or held hostage.
  *
  * Billing: on native (Capacitor) it calls the PantryBilling plugin over
