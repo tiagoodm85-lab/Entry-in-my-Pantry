@@ -287,12 +287,6 @@ const item = (over = {}) => ({
     assert.ok(!url.includes("[") && !url.includes("](") && !url.includes("key="));
     assert.strictEqual(new URL(url).protocol, "https:");
   });
-  await test("Open Food Facts URL is well-formed, no markdown", async () => {
-    const url = sctx.ScannerCamera.buildOpenFoodFactsUrl("7891000100103");
-    assert.ok(url.startsWith("https://world.openfoodfacts.org/api/v2/product/7891000100103.json?"));
-    assert.ok(!url.includes("["));
-    assert.strictEqual(new URL(url).hostname, "world.openfoodfacts.org");
-  });
   await test("scanner source sends key via header with timeout, retired model gone", async () => {
     const src = read("scanner-camera.js");
     assert.ok(src.includes('"x-goog-api-key"'));
@@ -303,12 +297,14 @@ const item = (over = {}) => ({
   });
 
   console.log("i18n");
-  await test("PT/EN dictionaries have identical key sets", async () => {
+  await test("PT/EN/FR-CA dictionaries have identical key sets", async () => {
     const ictx = makeContext();
     load(ictx, "i18n.js");
     const pt = Object.keys(ictx.I18N.TRANSLATIONS["pt-BR"]).sort();
     const en = Object.keys(ictx.I18N.TRANSLATIONS.en).sort();
+    const fr = Object.keys(ictx.I18N.TRANSLATIONS["fr-CA"]).sort();
     assert.deepStrictEqual(pt, en);
+    assert.deepStrictEqual(pt, fr);
     assert.ok(pt.length > 100, "dictionary grew with the string sweep: " + pt.length);
   });
   await test("language detects from navigator, toggles and persists", async () => {
@@ -317,6 +313,8 @@ const item = (over = {}) => ({
     load(ictx, "i18n.js");
     assert.strictEqual(ictx.I18N.getLang(), "en");
     assert.strictEqual(ictx.I18N.t("buy_btn"), "Got it!");
+    ictx.I18N.toggleLang();
+    assert.strictEqual(ictx.I18N.getLang(), "fr-CA");
     ictx.I18N.toggleLang();
     assert.strictEqual(ictx.I18N.getLang(), "pt-BR");
     assert.strictEqual(storage.getItem("tio_do_estoque_lang"), "pt-BR");
@@ -329,6 +327,14 @@ const item = (over = {}) => ({
     const ictx2 = makeContext({ lang: "pt-BR" });
     load(ictx2, "i18n.js");
     assert.strictEqual(ictx2.I18N.getLang(), "pt-BR");
+    // Quebec French browser without saved choice -> fr-CA; currency by market.
+    const ictx3 = makeContext({ lang: "fr-CA" });
+    load(ictx3, "i18n.js");
+    assert.strictEqual(ictx3.I18N.getLang(), "fr-CA");
+    assert.strictEqual(ictx3.I18N.getCurrency(), "CAD");
+    assert.strictEqual(ictx3.I18N.getCurrency("pt-BR"), "BRL");
+    assert.ok(ictx3.I18N.formatMoney(4.99, "fr-CA").includes("4,99"));
+    assert.ok(ictx3.I18N.formatMoney(4.99, "pt-BR").includes("R$"));
   });
 
   console.log("double-tap guard (extracted from script.js)");
@@ -483,8 +489,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v8; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v8"));
+  await test("sw cache bumped to v9; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v9"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");

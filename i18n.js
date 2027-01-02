@@ -1,5 +1,5 @@
 /**
- * @fileoverview Bilingual (PT-BR / EN) internationalization module for Entry in my Pantry.
+ * @fileoverview Trilingual (PT-BR / EN-CA / FR-CA) internationalization module for Entry in my Pantry.
  * @architecture Pure Vanilla JS global (`window.I18N`) with zero build steps. Persists the
  * active language in `localStorage` under `tio_do_estoque_lang`, translates static DOM
  * nodes via `data-i18n` / `data-i18n-placeholder` / `data-i18n-title`, and exposes a `t()`
@@ -12,7 +12,7 @@
     // CONSTANTS & TRANSLATION DICTIONARY
     // =========================================================================
     const STORAGE_KEY_LANG = "tio_do_estoque_lang";
-    const SUPPORTED_LANGS = ["pt-BR", "en"];
+    const SUPPORTED_LANGS = ["pt-BR", "en", "fr-CA"];
 
     const TRANSLATIONS = {
         "pt-BR": {
@@ -50,9 +50,9 @@
             save_btn: "Salvar",
             cancel_btn: "Cancelar",
             modal_buy_title: "Comprei: {name}",
-            price_paid_label: "Valor Pago ($)",
+            price_paid_label: "Valor Pago (R$)",
             package_size_label: "Tamanho / Peso da Embalagem",
-            unit_cost_preview: "Custo unitário: ${price} / {unit}",
+            unit_cost_preview: "Custo unitário: {price} / {unit}",
             market_label: "Mercado",
             market_select_placeholder: "-- Selecione o mercado --",
             market_new_option: "+ Cadastrar novo mercado...",
@@ -173,9 +173,9 @@
             paywall_restore_btn: "Restaurar compra",
             paywall_later_btn: "Agora não",
             paywall_demo_title: "Veja como o scanner funciona (exemplo):",
-            paywall_demo_item1: "Leite integral — 2 un. — $3.49",
-            paywall_demo_item2: "Arroz branco — 1 un. — $5.99",
-            paywall_demo_item3: "Café torrado — 1 un. — $8.49",
+            paywall_demo_item1: "Leite integral — 2 un. — R$ 3,49",
+            paywall_demo_item2: "Arroz branco — 1 un. — R$ 5,99",
+            paywall_demo_item3: "Café torrado — 1 un. — R$ 8,49",
             paywall_demo_hint: "Você confere e edita cada linha antes de guardar na despensa.",
             paywall_simulation_note: "Versão de teste na web: o desbloqueio aqui é uma simulação, sem cobrança.",
             paywall_unlocked_ok: "✓ Desbloqueado! Itens ilimitados e scanner liberados.",
@@ -226,9 +226,9 @@
             save_btn: "Save",
             cancel_btn: "Cancel",
             modal_buy_title: "Bought: {name}",
-            price_paid_label: "Price Paid ($)",
+            price_paid_label: "Price Paid (CA$)",
             package_size_label: "Package Size / Weight",
-            unit_cost_preview: "Unit cost: ${price} / {unit}",
+            unit_cost_preview: "Unit cost: {price} / {unit}",
             market_label: "Store",
             market_select_placeholder: "-- Select store --",
             market_new_option: "+ Add new store...",
@@ -248,7 +248,7 @@
             no_price_history: "New item. No price history yet.",
             no_price_registered: "No price history recorded.",
             units_default: "Units",
-            lang_toggle_label: "PT",
+            lang_toggle_label: "FR",
             backup_heading: "💾 Backup & Restore (JSON)",
             backup_helper: "Export your data to save it or transfer it to another device.",
             backup_mode_label: "Import mode:",
@@ -260,7 +260,7 @@
             backup_export_err: "Failed to export backup: {error}",
             backup_import_ok: "✓ Import complete ({count} items — mode: {mode}).",
             backup_import_err: "Failed to import backup: {error}",
-            lang_toggle_aria: "Switch language to Portuguese",
+            lang_toggle_aria: "Switch language to Quebec French",
             close_btn: "Close",
             main_nav_aria: "Main navigation",
             pantry_view_aria: "Pantry",
@@ -349,9 +349,9 @@
             paywall_restore_btn: "Restore purchase",
             paywall_later_btn: "Not now",
             paywall_demo_title: "See how the scanner works (sample):",
-            paywall_demo_item1: "Whole milk — 2 units — $3.49",
-            paywall_demo_item2: "White rice — 1 unit — $5.99",
-            paywall_demo_item3: "Roasted coffee — 1 unit — $8.49",
+            paywall_demo_item1: "Whole milk — 2 units — CA$3.49",
+            paywall_demo_item2: "White rice — 1 unit — CA$5.99",
+            paywall_demo_item3: "Roasted coffee — 1 unit — CA$8.49",
             paywall_demo_hint: "You review and edit every line before storing it in your pantry.",
             paywall_simulation_note: "Web test build: unlocking here is a simulation, with no charge.",
             paywall_unlocked_ok: "✓ Unlocked! Unlimited items and scanner enabled.",
@@ -366,6 +366,182 @@
             paywall_dismiss: "Dismiss",
             paywall_scanner_locked: "🔒 Receipt scanner (unlock)",
             paywall_usage: "{count}/{limit} free items"
+        },
+        "fr-CA": {
+            app_title: "Entry in my Pantry",
+            app_title_header: "🏠 Entry in my Pantry",
+            list_title_header: "🛒 Liste d’épicerie intelligente",
+            tab_list: "Liste",
+            tab_pantry: "Garde-manger",
+            search_placeholder: "Chercher un prix ou ajouter un article (ex. : lait, café)…",
+            clear_search_title: "Effacer la recherche",
+            promo_only_flag: "🎯 Acheter seulement en aubaine",
+            add_new_btn: "+ Ajouter un nouvel article",
+            add_named_btn: "+ Ajouter « {name} » à la liste",
+            to_buy: "À acheter",
+            in_cart: "Dans le panier",
+            finish_shopping: "Terminer l’épicerie",
+            pantry_heading: "🏠 Garde-manger et stock",
+            pantry_helper: "Suivez vos articles par unités et renvoyez-les à votre liste en 1 touche. Seuil minimum ajustable en coulisses.",
+            pantry_item_singular: "article",
+            pantry_item_plural: "articles",
+            zero_stock_label: "📭 En rupture de stock",
+            pantry_new_placeholder: "Nouvel article au garde-manger (ex. : lait, riz)…",
+            pantry_add_btn: "+ Garde-manger",
+            pantry_empty_with_zero: "Aucun article en stock pour le moment. Ouvrez « En rupture de stock » ci-dessous pour renvoyer des articles à votre liste en 1 touche.",
+            pantry_empty_all: "Votre garde-manger est encore vide. Ajoutez un article ci-dessus ou terminez une épicerie pour en ajouter.",
+            buy_btn: "Acheté !",
+            undo_btn: "Annuler",
+            in_cart_detail: "Dans le panier",
+            dismiss_btn: "Ignorer",
+            add_to_list_btn: "+ Liste",
+            in_list_btn: "✓ Sur la liste",
+            reposition_badge: "⚠️ À racheter",
+            min_prefix: "Min.",
+            min_label: "Quantité minimale pour l’alerte :",
+            save_btn: "Enregistrer",
+            cancel_btn: "Annuler",
+            modal_buy_title: "Acheté : {name}",
+            price_paid_label: "Prix payé ($)",
+            package_size_label: "Format / poids de l’emballage",
+            unit_cost_preview: "Coût unitaire : {price} / {unit}",
+            market_label: "Épicerie",
+            market_select_placeholder: "-- Choisissez l’épicerie --",
+            market_new_option: "+ Ajouter une nouvelle épicerie…",
+            market_new_placeholder: "Entrez le nom de la nouvelle épicerie…",
+            was_promo_label: "🏷️ Était en rabais",
+            only_promo_next_label: "🎯 Acheter seulement en aubaine (prochaines fois)",
+            save_to_cart_btn: "Enregistrer dans le panier",
+            checkout_title: "Terminer l’épicerie",
+            checkout_helper: "Confirmez combien d’unités physiques entrent dans votre garde-manger, ou numérisez votre facture à la caisse (BYOK — votre propre clé d’API).",
+            scan_receipt_btn: "📷 Numériser la facture",
+            byok_key_label: "Clé d’API Gemini (enregistrée seulement sur cet appareil) :",
+            store_in_pantry_btn: "Ranger au garde-manger",
+            edit_name_title: "Corriger le nom du produit",
+            new_name_label: "Nouveau nom",
+            save_change_btn: "Enregistrer le changement",
+            merge_hint: "⚠️ « {name} » existe déjà dans le catalogue ! À l’enregistrement, les historiques de prix seront fusionnés en gardant les prix les plus bas.",
+            no_price_history: "Nouvel article. Aucun historique de prix.",
+            no_price_registered: "Aucun historique de prix enregistré.",
+            units_default: "Unités",
+            lang_toggle_label: "PT",
+            backup_heading: "💾 Sauvegarde et restauration (JSON)",
+            backup_helper: "Exportez vos données pour les conserver ou les transférer sur un autre appareil.",
+            backup_mode_label: "Mode d’importation :",
+            backup_mode_merge: "Fusionner avec les données actuelles",
+            backup_mode_replace: "Tout remplacer",
+            export_backup_btn: "⬇️ Exporter en JSON",
+            import_backup_btn: "⬆️ Importer en JSON",
+            backup_export_ok: "✓ Sauvegarde enregistrée : {filename}",
+            backup_export_err: "Erreur lors de l’exportation de la sauvegarde : {error}",
+            backup_import_ok: "✓ Importation terminée ({count} articles — mode : {mode}).",
+            backup_import_err: "Erreur lors de l’importation de la sauvegarde : {error}",
+            lang_toggle_aria: "Passer au portugais brésilien",
+            close_btn: "Fermer",
+            main_nav_aria: "Navigation principale",
+            pantry_view_aria: "Garde-manger",
+            backup_section_aria: "Sauvegarde et restauration",
+            byok_settings_title: "Configurer la clé d’API Gemini (BYOK)",
+            price_promo_label: "Aubaine :",
+            price_normal_label: "Régulier :",
+            price_best_label: "Meilleur :",
+            price_last_label: "Dernier :",
+            promo_only_badge: "🎯 En aubaine seulement",
+            in_list_short: "Sur la liste",
+            dismiss_suggestion_title: "Masquer la suggestion",
+            edit_name_btn_title: "Corriger le nom dans le catalogue",
+            edit_name_short_title: "Corriger le nom",
+            remove_from_list_title: "Retirer de la liste",
+            delete_item_btn: "🗑️ Supprimer",
+            delete_item_title: "Supprimer l’article du catalogue",
+            delete_item_aria: "Supprimer {name} du catalogue",
+            delete_item_confirm: "Supprimer « {name} » du catalogue ? Il quittera votre liste, votre panier et votre garde-manger. L’enregistrement restera marqué comme supprimé (tombstone) pour ne pas revenir avec d’anciennes synchronisations ou sauvegardes.",
+            delete_item_err: "Erreur lors de la suppression de l’article du catalogue.",
+            decrease_qty_aria: "Diminuer la quantité de {name}",
+            increase_qty_aria: "Augmenter la quantité de {name}",
+            decrease_units_aria: "Diminuer les unités de {name}",
+            increase_units_aria: "Augmenter les unités de {name}",
+            add_one_unit_aria: "Ajouter 1 unité de {name} au stock",
+            min_adjust_title: "Ajuster la quantité minimale en coulisses",
+            min_value_label: "Min. : {qty}",
+            initial_qty_aria: "Quantité initiale en unités",
+            onboarding_list_title: "Commence en 3 étapes",
+            onboarding_list_body: "1) Cherchez ou ajoutez un article ci-dessus. 2) À l’épicerie, touchez « Acheté ! » et notez le prix et l’épicerie. 3) Terminez votre épicerie pour ranger les unités au garde-manger.",
+            list_empty_hint: "Votre liste est vide. Cherchez un article ci-dessus pour l’ajouter de nouveau.",
+            backup_generating: "Génération du fichier de sauvegarde…",
+            backup_importing: "Importation de la sauvegarde…",
+            backup_replace_confirm: "Le mode Remplacer efface vos articles et épiceries actuels et restaure la sauvegarde (le fichier est entièrement validé avant tout effacement). Voulez-vous continuer ?",
+            backup_mode_replace_short: "remplacer",
+            backup_mode_merge_short: "fusionner",
+            backup_restored_status: "✓ Sauvegarde restaurée ({count} articles appliqués, {skipped} ignorés car déjà plus récents, mode : {mode}).",
+            backup_reminder: "💾 Ça fait un bout que vous n’avez pas exporté de sauvegarde. Exportez un fichier JSON pour ne pas perdre vos données si vous changez d’appareil.",
+            backup_invalid_file: "Fichier de sauvegarde invalide.",
+            err_pantry_name_required: "Entrez le nom de l’article à ajouter au garde-manger.",
+            err_pantry_save: "Erreur lors de l’enregistrement de l’article au garde-manger.",
+            err_min_save: "Erreur lors de l’enregistrement de la quantité minimale.",
+            err_stock_update: "Erreur lors de la mise à jour de la quantité au garde-manger.",
+            err_send_to_list: "Erreur lors de l’envoi de l’article à la liste d’épicerie.",
+            err_add_to_list: "Erreur lors de l’ajout de l’article à la liste.",
+            err_store_pantry: "Erreur lors du rangement des articles au garde-manger.",
+            err_rename_save: "Erreur lors de l’enregistrement du nouveau nom.",
+            err_price_invalid: "Entrez un prix valide.",
+            err_measure_invalid: "Entrez le format / poids de l’emballage.",
+            err_market_name_required: "Entrez le nom de la nouvelle épicerie.",
+            err_purchase_save: "Erreur lors de l’enregistrement de l’achat.",
+            scanner_module_missing: "Module de numérisation non chargé.",
+            scanner_module_not_found: "Module de numérisation introuvable.",
+            scanner_key_saved: "✓ Clé d’API Gemini enregistrée sur cet appareil.",
+            scanner_key_removed: "Clé d’API retirée de cet appareil.",
+            scanner_key_configure_first: "Configurez votre clé d’API Gemini dans le panneau ci-dessus avant de numériser.",
+            scanner_reading: "Lecture de la facture avec Gemini Vision…",
+            scanner_read_ok: "✓ Facture lue ({count} articles trouvés). Vérifiez et confirmez ci-dessous pour ranger au garde-manger.",
+            scanner_read_err: "Erreur lors de la lecture de la facture : {error}",
+            scanner_read_failed: "échec de la lecture.",
+            receipt_check_title: "Vérification de la facture :",
+            receipt_group_matched: "✅ Sur la facture et la liste (concordance)",
+            receipt_group_extra: "➕ Sur la facture, pas sur la liste (en plus)",
+            receipt_group_missing: "⚠️ Sur la liste, pas sur la facture (manquant)",
+            receipt_group_empty: "Aucun article",
+            receipt_review_title: "Vérifiez les articles de la facture avant de les ranger :",
+            receipt_review_hint: "Ajustez le nom, la quantité et le prix, ou retirez ce que vous ne voulez pas. À la confirmation, tout ira au garde-manger et s’ajoutera au stock.",
+            receipt_market_label: "Épicerie",
+            receipt_name_label: "Nom",
+            receipt_qty_label: "Qté",
+            receipt_price_label: "Prix unit.",
+            receipt_remove_item: "Retirer l’article de l’importation",
+            receipt_import_btn: "Confirmer et ranger au garde-manger",
+            receipt_importing: "Rangement au garde-manger…",
+            receipt_import_ok: "✓ {count} article(s) rangé(s) au garde-manger.",
+            receipt_import_empty: "Aucun article à importer. Ajustez la vérification ou numérisez de nouveau.",
+            receipt_import_dup: "Cette facture a déjà été importée. L’importer de nouveau ajouterait le stock une autre fois. Continuer quand même ?",
+            receipt_import_err: "Erreur lors du rangement des articles de la facture. Rien n’a été importé ; réessayez.",
+            receipt_new_badge: "nouveau",
+            receipt_matched_badge: "déjà au catalogue",
+            paywall_title: "Débloquez le Pantry complet",
+            paywall_body: "Gratuit pour toujours : liste d’épicerie illimitée, jusqu’à {limit} articles au catalogue et sauvegarde/exportation toujours gratuites. Le déblocage unique rend les articles illimités et active la numérisation de factures.",
+            paywall_price: "Déblocage unique : {price} (sans abonnement)",
+            paywall_byok_note: "La numérisation utilise votre propre clé d’API Gemini (BYOK) : la photo de la facture est envoyée au fournisseur que vous configurez, et les coûts éventuels de l’API sont à votre charge.",
+            paywall_unlock_btn: "Débloquer pour {price}",
+            paywall_restore_btn: "Restaurer l’achat",
+            paywall_later_btn: "Pas maintenant",
+            paywall_demo_title: "Vois comment fonctionne la numérisation (exemple) :",
+            paywall_demo_item1: "Lait entier — 2 unités — 3,49 $",
+            paywall_demo_item2: "Riz blanc — 1 unité — 5,99 $",
+            paywall_demo_item3: "Café torréfié — 1 unité — 8,49 $",
+            paywall_demo_hint: "Vous vérifiez et modifiez chaque ligne avant de la ranger au garde-manger.",
+            paywall_simulation_note: "Version d’essai sur le Web : le déblocage ici est une simulation, sans frais.",
+            paywall_unlocked_ok: "✓ Débloqué ! Articles illimités et numérisation activés.",
+            paywall_unlocked_sim: "✓ Déblocage simulé (essai). Articles illimités et numérisation activés sur cet appareil.",
+            paywall_restore_ok: "✓ Achat restauré. Déblocage actif.",
+            paywall_restore_none: "Aucun achat précédent trouvé à restaurer.",
+            paywall_billing_unavailable: "L’achat n’est pas encore disponible dans cette version. Vos données et l’utilisation gratuite continuent normalement.",
+            paywall_offer_first: "Vous utilisez la version gratuite : liste illimitée et jusqu’à {limit} articles au catalogue. Débloquez pour des articles illimités + la numérisation de factures.",
+            paywall_offer_warn80: "Votre catalogue est à {count} articles gratuits sur {limit}. Débloquez pour ne pas vous arrêter à {limit}.",
+            paywall_offer_limit: "Vous avez atteint les {limit} articles gratuits du catalogue. Tout ce qui est déjà dans l’app reste à vous : liste, stock, sauvegarde et suppression restent gratuits. Pour ajouter de nouveaux articles, débloquez.",
+            paywall_offer_cta: "Voir le déblocage",
+            paywall_dismiss: "Ignorer",
+            paywall_scanner_locked: "🔒 Numérisation de facture (déblocage)",
+            paywall_usage: "{count}/{limit} articles gratuits"
         }
     };
 
@@ -375,8 +551,9 @@
 
     /**
      * Resolves the active language from localStorage or browser locale.
-     * Why: defaults to Portuguese for pt* locales and English everywhere else.
-     * @returns {"pt-BR" | "en"}
+     * Why: defaults to Portuguese for pt* locales, Quebec French for fr* locales,
+     * and English everywhere else.
+     * @returns {"pt-BR" | "en" | "fr-CA"}
      */
     function getLang() {
         try {
@@ -388,13 +565,16 @@
             // Ignore storage access errors in restricted modes.
         }
         const navLang = (global.navigator && global.navigator.language) || "en";
-        return navLang.toLowerCase().startsWith("pt") ? "pt-BR" : "en";
+        const nav = navLang.toLowerCase();
+        if (nav.startsWith("pt")) return "pt-BR";
+        if (nav.startsWith("fr")) return "fr-CA";
+        return "en";
     }
 
     /**
      * Persists the selected language and updates `<html lang>` + static DOM nodes.
-     * @param {"pt-BR" | "en"} lang - Target language code.
-     * @returns {"pt-BR" | "en"} Applied language code.
+     * @param {"pt-BR" | "en" | "fr-CA"} lang - Target language code.
+     * @returns {"pt-BR" | "en" | "fr-CA"} Applied language code.
      */
     function setLang(lang) {
         const next = SUPPORTED_LANGS.includes(lang) ? lang : "en";
@@ -412,11 +592,37 @@
     }
 
     /**
-     * Toggles between PT-BR and EN.
-     * @returns {"pt-BR" | "en"} Newly active language code.
+     * Cycles PT-BR -> EN -> FR-CA -> PT-BR.
+     * @returns {"pt-BR" | "en" | "fr-CA"} Newly active language code.
      */
     function toggleLang() {
-        return setLang(getLang() === "pt-BR" ? "en" : "pt-BR");
+        const order = ["pt-BR", "en", "fr-CA"];
+        return setLang(order[(order.indexOf(getLang()) + 1) % order.length]);
+    }
+
+
+    // Market identity: locale + currency per language (CA: CAD, BR: BRL).
+    const LOCALE_BY_LANG = { "pt-BR": "pt-BR", "en": "en-CA", "fr-CA": "fr-CA" };
+    const CURRENCY_BY_LANG = { "pt-BR": "BRL", "en": "CAD", "fr-CA": "CAD" };
+
+    function getLocale(lang) {
+        return LOCALE_BY_LANG[lang || getLang()] || "en-CA";
+    }
+
+    function getCurrency(lang) {
+        return CURRENCY_BY_LANG[lang || getLang()] || "CAD";
+    }
+
+    /** Formats a price in the active market currency (R$ / CA$ / 4,99 $). */
+    function formatMoney(value, lang) {
+        const n = Number(value);
+        try {
+            return new Intl.NumberFormat(getLocale(lang), {
+                style: "currency", currency: getCurrency(lang)
+            }).format(Number.isFinite(n) ? n : 0);
+        } catch (_err) {
+            return (Number.isFinite(n) ? n : 0).toFixed(2);
+        }
     }
 
     /**
@@ -477,6 +683,9 @@
         getLang,
         setLang,
         toggleLang,
+        getLocale,
+        getCurrency,
+        formatMoney,
         t,
         applyTranslations
     };

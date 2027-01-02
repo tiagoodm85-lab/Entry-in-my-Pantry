@@ -349,9 +349,11 @@ const formatDateShort = (timestamp) => {
   if (!timestamp) return '';
   const d = typeof timestamp.toDate === 'function' ? timestamp.toDate() : new Date(timestamp);
   if (Number.isNaN(d.getTime())) return '';
-  const locale = window.I18N && window.I18N.getLang() === 'en' ? 'en-CA' : 'pt-BR';
+  const locale = window.I18N && window.I18N.getLocale ? window.I18N.getLocale() : 'pt-BR';
   return d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit' });
 };
+
+const money = (v) => (window.I18N && window.I18N.formatMoney ? window.I18N.formatMoney(v) : '$' + Number(v || 0).toFixed(2));
 
 const buildPriceSummaryHTML = (product) => {
   if (!product) return escapeHtml(tr('no_price_history'));
@@ -360,22 +362,22 @@ const buildPriceSummaryHTML = (product) => {
 
   if (product.melhorPrecoPromo && product.melhorPrecoPromo !== Infinity) {
     const unitTxt = product.melhorUnitPromo
-      ? ` ($${Number(product.melhorUnitPromo).toFixed(2)}/${escapeHtml(product.baseLabel || 'un')})`
+      ? ` (${escapeHtml(money(product.melhorUnitPromo))}/${escapeHtml(product.baseLabel || 'un')})`
       : '';
-    parts.push(`🏷️ <strong>${escapeHtml(tr('price_promo_label'))}</strong> $${Number(product.melhorPrecoPromo).toFixed(2)}${unitTxt} (${escapeHtml(product.melhorMercadoPromo || '')})`);
+    parts.push(`🏷️ <strong>${escapeHtml(tr('price_promo_label'))}</strong> ${escapeHtml(money(product.melhorPrecoPromo))}${unitTxt} (${escapeHtml(product.melhorMercadoPromo || '')})`);
   }
 
   if (product.melhorPrecoNormal && product.melhorPrecoNormal !== Infinity) {
-    parts.push(`💵 <strong>${escapeHtml(tr('price_normal_label'))}</strong> $${Number(product.melhorPrecoNormal).toFixed(2)} (${escapeHtml(product.melhorMercadoNormal || '')})`);
+    parts.push(`💵 <strong>${escapeHtml(tr('price_normal_label'))}</strong> ${escapeHtml(money(product.melhorPrecoNormal))} (${escapeHtml(product.melhorMercadoNormal || '')})`);
   } else if (product.melhorPreco && product.melhorPreco !== Infinity && parts.length === 0) {
-    parts.push(`⭐ <strong>${escapeHtml(tr('price_best_label'))}</strong> $${Number(product.melhorPreco).toFixed(2)} (${escapeHtml(product.melhorMercado || '')})`);
+    parts.push(`⭐ <strong>${escapeHtml(tr('price_best_label'))}</strong> ${escapeHtml(money(product.melhorPreco))} (${escapeHtml(product.melhorMercado || '')})`);
   }
 
   if (product.ultimoPreco) {
     const dt = formatDateShort(product.dataUltimaCompra || product.updated_at);
     const dtTxt = dt ? ` - ${dt}` : '';
     const marketTxt = product.ultimoMercado ? `${escapeHtml(product.ultimoMercado)}${escapeHtml(dtTxt)}` : escapeHtml(dt);
-    parts.push(`🕒 <strong>${escapeHtml(tr('price_last_label'))}</strong> $${Number(product.ultimoPreco).toFixed(2)}${marketTxt ? ` (${marketTxt})` : ''}`);
+    parts.push(`🕒 <strong>${escapeHtml(tr('price_last_label'))}</strong> ${escapeHtml(money(product.ultimoPreco))}${marketTxt ? ` (${marketTxt})` : ''}`);
   }
 
   return parts.length > 0 ? parts.join('<br>') : escapeHtml(tr('no_price_registered'));
@@ -488,7 +490,7 @@ if (exportBackupBtn) {
         const dateStamp = new Date().toISOString().slice(0, 10);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `entry-in-my-pantry-backup-${dateStamp}.json`;
+        a.download = `${window.I18N && window.I18N.getLang() === 'pt-BR' ? 'tio-do-estoque' : 'entry-in-my-pantry'}-backup-${dateStamp}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1937,7 +1939,7 @@ const updateUnitPreview = () => {
     modalMeasureQty.value,
     selectedUnit
   );
-  unitPreviewHint.textContent = tr('unit_cost_preview', { price: unitPrice.toFixed(2), unit: baseLabel });
+  unitPreviewHint.textContent = tr('unit_cost_preview', { price: money(unitPrice), unit: baseLabel });
 };
 
 if (modalPriceInput) modalPriceInput.addEventListener('input', updateUnitPreview);

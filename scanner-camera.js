@@ -1,6 +1,6 @@
 /**
- * @fileoverview Client-side receipt OCR (Gemini Vision BYOK) and optional barcode
- * scanner module for Tio do Estoque / Entry in my Pantry.
+ * @fileoverview Client-side receipt OCR (Gemini Vision BYOK) module for
+ * Tio do Estoque / Entry in my Pantry.
  *
  * @architecture
  * - Pure Vanilla JS (ES5/ES6 browser global `window.ScannerCamera`) with zero build steps.
@@ -8,7 +8,6 @@
  * - Reads user-supplied API key exclusively from `localStorage` (BYOK — Bring Your Own Key).
  * - Never writes directly to IndexedDB or Firestore; returns normalized staging data to `script.js`
  *   so the user can review and reconcile items before confirming checkout.
- * - Provides optional barcode scanning via native `BarcodeDetector` + Open Food Facts API.
  */
 
 (function (global) {
@@ -25,7 +24,6 @@
   // deprecations page); gemini-3.6-flash is the replacement Google names.
   const GEMINI_MODEL = "gemini-3.6-flash";
   const GEMINI_TIMEOUT_MS = 30000;
-  const OPEN_FOOD_FACTS_TIMEOUT_MS = 10000;
   const MAX_RECEIPT_FILE_BYTES = 15 * 1024 * 1024; // 15 MB before compression
   const LOW_CONFIDENCE_THRESHOLD = 0.75;
 
@@ -294,18 +292,6 @@
     );
   }
 
-  /**
-   * Builds the Open Food Facts product lookup URL for a barcode.
-   * @param {string} cleanCode - Digits-only barcode.
-   * @returns {string} Well-formed URL.
-   */
-  function buildOpenFoodFactsUrl(cleanCode) {
-    return (
-      "https://world.openfoodfacts.org/api/v2/product/" +
-      encodeURIComponent(cleanCode) +
-      ".json?fields=product_name,product_name_pt,brands,quantity"
-    );
-  }
 
   /**
    * fetch() with an AbortController timeout so a hung network cannot leave
@@ -553,83 +539,6 @@
     return [normalizeName(payload && payload.mercadoDetectado), String((payload && payload.dataRecibo) || ""), items].join("#");
   }
 
-  // =========================================================================
-  // OPTIONAL BARCODE SUPPORT (NATIVE BarcodeDetector + OPEN FOOD FACTS)
-  // =========================================================================
-
-  /**
-   * Checks whether the current browser supports the native `BarcodeDetector` API.
-   *
-   * @returns {boolean}
-   */
-  function isBarcodeSupported() {
-    return typeof global.BarcodeDetector === "function";
-  }
-
-  /**
-   * Detects the first barcode from an image File using the native `BarcodeDetector` API.
-   *
-   * @param {File|Blob} file - Image containing a barcode (EAN-13, UPC-A, etc.).
-   * @returns {Promise<string|null>} Decoded barcode string, or null if none found.
-   */
-  async function detectBarcodeFromImage(file) {
-    if (!isBarcodeSupported()) {
-      throw new Error("BARCODE_API_UNSUPPORTED");
-    }
-
-    const bitmap = await createImageBitmap(file);
-    const detector = new global.BarcodeDetector({
-      formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"]
-    });
-    const codes = await detector.detect(bitmap);
-    if (bitmap.close) {
-      bitmap.close();
-    }
-    return codes && codes.length > 0 ? String(codes[0].rawValue || "").trim() : null;
-  }
-
-  /**
-   * Looks up product metadata by barcode using the free Open Food Facts API.
-   *
-   * @param {string} barcode - EAN/UPC barcode string.
-   * @returns {Promise<Object|null>} Normalized staging item or null if not found.
-   */
-  async function lookupBarcodeOpenFoodFacts(barcode) {
-    const cleanCode = String(barcode || "").replace(/\D/g, "");
-    if (!cleanCode) {
-      return null;
-    }
-
-    const url = buildOpenFoodFactsUrl(cleanCode);
-
-    const response = await fetchWithTimeout(url, {}, OPEN_FOOD_FACTS_TIMEOUT_MS);
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = await response.json();
-    if (!data || data.status !== 1 || !data.product) {
-      return null;
-    }
-
-    const name = (data.product.product_name_pt || data.product.product_name || "").trim();
-    if (!name) {
-      return null;
-    }
-
-    return {
-      textoOriginal: "BARCODE:" + cleanCode,
-      nome: name,
-      nomeNormalizado: normalizeName(name),
-      quantidadeComprada: 1,
-      volumePorUnidade: null,
-      unidadeMedida: String(data.product.quantity || "").trim(),
-      tipoItem: "alimento",
-      localSugerido: "despensa",
-      confianca: 0.9,
-      requerRevisao: false
-    };
-  }
 
   // =========================================================================
   // PUBLIC API EXPORT
@@ -638,7 +547,6 @@
   global.ScannerCamera = {
     GEMINI_MODEL,
     buildGeminiEndpoint,
-    buildOpenFoodFactsUrl,
     normalizeName,
     getApiKey,
     saveApiKey,
@@ -648,9 +556,6 @@
     mergeReceiptWithCart,
     buildReceiptImportPlan,
     receiptFingerprint,
-    sanitizeReceiptPayload,
-    isBarcodeSupported,
-    detectBarcodeFromImage,
-    lookupBarcodeOpenFoodFacts
+    sanitizeReceiptPayload
   };
 })(window);
