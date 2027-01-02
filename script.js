@@ -1656,8 +1656,8 @@ const renderShoppingAndCart = () => {
         </div>
         <div class="item-row-actions">
           <button type="button" class="edit-item-btn" title="${escapeHtml(tr('edit_name_short_title'))}" aria-label="${escapeHtml(tr('edit_name_short_title'))}">✏️</button>
-          <button type="button" class="delete-catalog-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(item.nome) }))}">🗑️</button>
-          <button type="button" class="delete-item-btn" title="${escapeHtml(tr('remove_from_list_title'))}" aria-label="${escapeHtml(tr('remove_from_list_title'))}">✕</button>
+          <button type="button" class="delete-catalog-btn" title="${escapeHtml(tr('delete_item_title'))}" aria-label="${escapeHtml(tr('delete_item_aria', { name: capitalize(item.nome) }))}">${escapeHtml(tr('delete_catalog_btn_short'))}</button>
+          <button type="button" class="delete-item-btn" title="${escapeHtml(tr('remove_from_list_title'))}" aria-label="${escapeHtml(tr('remove_from_list_aria', { name: capitalize(item.nome) }))}">${escapeHtml(tr('remove_from_list_btn'))}</button>
         </div>
       </div>
       <div class="price-hint">${buildPriceSummaryHTML(prod)}</div>
@@ -1671,6 +1671,7 @@ const renderShoppingAndCart = () => {
     });
 
     li.querySelector('.delete-item-btn').addEventListener('click', async () => {
+      if (!window.confirm(tr('remove_from_list_confirm', { name: capitalize(item.nome) }))) return;
       const nextStatus = item.current_qty > 0 ? 'awaiting_storage' : 'inactive';
       await updateItemStatus(item.id, nextStatus);
       await reloadAppData();

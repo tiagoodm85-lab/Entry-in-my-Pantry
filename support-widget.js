@@ -94,6 +94,7 @@
         align-items: center;
         justify-content: center;
       }
+      .sw-fab.sw-hidden-by-modal { display: none; }
       .sw-fab:active {
         transform: scale(0.95);
       }
@@ -216,6 +217,18 @@
     fab.id = "swFab";
     fab.className = "sw-fab";
     fab.textContent = "?";
+    fab.setAttribute("aria-label", "Ajuda / Help / Aide");
+    // Never cover modal controls (e.g. checkout qty +): hide FAB while any
+    // app modal (.modal-overlay without .hidden) is open.
+    const syncFabWithModals = () => {
+      const modalOpen = Array.from(document.querySelectorAll(".modal-overlay"))
+        .some((el) => !el.classList.contains("hidden"));
+      fab.classList.toggle("sw-hidden-by-modal", modalOpen);
+    };
+    new MutationObserver(syncFabWithModals).observe(document.body, {
+      attributes: true, attributeFilter: ["class"], subtree: true,
+    });
+    syncFabWithModals();
 
     const overlay = document.createElement("div");
     overlay.id = "swOverlay";
