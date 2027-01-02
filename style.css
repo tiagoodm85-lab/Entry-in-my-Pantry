@@ -303,6 +303,20 @@ body {
 .edit-item-btn:hover, .delete-item-btn:hover {
     background: #f1f5f9;
 }
+/* Remove-from-list (✕ Lista, neutral) vs delete-catalog (🗑️ Catálogo, red):
+   short visible labels so the two actions are never confused. */
+.delete-item-btn, .delete-catalog-btn {
+    font-size: 0.72rem;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.delete-item-btn { background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569; }
+.delete-catalog-btn { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+.item-top-row { flex-wrap: wrap; gap: 6px; }
 
 .badge-promo-only {
     background: #fef3c7;
