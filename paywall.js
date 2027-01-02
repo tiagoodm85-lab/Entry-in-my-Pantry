@@ -23,8 +23,9 @@
   // Display label per market. Final localized prices are set in Google Play
   // per country; these labels mirror the decided price until then (US full
   // price US$ 9.99 decided 2027-01-01, with a cheaper launch promotion to
-  // be defined; shown as US$ 9.99 test label).
-  var PRICE_LABELS = { "pt-BR": "CA$ 4.99", "en": "CA$ 4.99", "en-US": "US$ 9.99", "fr-CA": "4,99 $" };
+  // be defined; shown as US$ 9.99 test label). Brazil launch price
+  // R$ 9,90 decided 2027-01-01 (full price planned R$ 14,90).
+  var PRICE_LABELS = { "pt-BR": "R$ 9,90", "en": "CA$ 4.99", "en-US": "US$ 9.99", "fr-CA": "4,99 $" };
   function getPriceLabel(lang) {
     var key = lang || (global.I18N && global.I18N.getLang ? global.I18N.getLang() : "en");
     return PRICE_LABELS[key] || PRICE_LABEL;

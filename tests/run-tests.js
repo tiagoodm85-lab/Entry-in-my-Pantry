@@ -356,6 +356,7 @@ const item = (over = {}) => ({
     load(pctx, "i18n.js"); load(pctx, "paywall.js");
     assert.strictEqual(pctx.PantryPaywall.getPriceLabel(), "US$ 9.99");
     assert.strictEqual(pctx.PantryPaywall.getPriceLabel("en"), "CA$ 4.99");
+    assert.strictEqual(pctx.PantryPaywall.getPriceLabel("pt-BR"), "R$ 9,90");
     assert.strictEqual(pctx.PantryPaywall.BillingService.priceLabel, "US$ 9.99");
     // Scanner prompt covers US receipts (sales tax/deposits) and name language.
     const scannerSrc = read("scanner-camera.js");
