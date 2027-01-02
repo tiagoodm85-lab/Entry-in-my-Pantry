@@ -1009,8 +1009,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v20; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v20"));
+  await test("sw cache bumped to v22; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v22"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
@@ -1068,7 +1068,7 @@ const item = (over = {}) => ({
     }
   });
 
-  await test("UI 2027-01-02: remove vs catalog labels; FAQ hides over modals; cache v20", async () => {
+  await test("UI 2027-01-02: icon-only ✕ delete actions; FAQ hides over modals; cache v22", async () => {
     const src = read("script.js"); const i18n = read("i18n.js");
     for (const k of ["remove_from_list_btn","remove_from_list_aria","remove_from_list_confirm","delete_catalog_btn_short"])
       assert.strictEqual(i18n.split(k + ":").length - 1, 3, k + " pt/en/fr");
@@ -1078,7 +1078,10 @@ const item = (over = {}) => ({
     const w = read("support-widget.js");
     assert.ok(w.includes("sw-hidden-by-modal"));
     assert.ok(w.includes('querySelectorAll(".modal-overlay")'));
-    assert.ok(read("sw.js").includes("offline-v20"));
+    assert.strictEqual((i18n.match(/delete_item_btn: "✕"/g) || []).length, 3, "pantry delete is icon-only ✕ in pt/en/fr");
+    assert.ok(!/delete_(?:item_btn|catalog_btn_short): "🗑️/.test(i18n), "no visible delete label/trash in pantry");
+    assert.ok(i18n.includes("definitivamente do catálogo e do histórico"));
+    assert.ok(read("sw.js").includes("offline-v22"));
   });
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

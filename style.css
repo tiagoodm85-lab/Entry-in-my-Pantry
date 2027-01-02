@@ -303,19 +303,20 @@ body {
 .edit-item-btn:hover, .delete-item-btn:hover {
     background: #f1f5f9;
 }
-/* Remove-from-list (✕ Lista, neutral) vs delete-catalog (🗑️ Catálogo, red):
-   short visible labels so the two actions are never confused. */
-.delete-item-btn, .delete-catalog-btn {
-    font-size: 0.72rem;
+/* Icon-only ✕ actions: list removal is neutral; pantry deletion is red
+   and always asks for definitive catalog/history confirmation. */
+.delete-item-btn {
+    font-size: 1.05rem;
     font-weight: 700;
+    min-width: 44px;
     min-height: 44px;
-    padding: 4px 8px;
-    border-radius: 999px;
+    padding: 4px 6px;
+    border-radius: 6px;
     cursor: pointer;
-    white-space: nowrap;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #475569;
 }
-.delete-item-btn { background: #f1f5f9; border: 1px solid #cbd5e1; color: #475569; }
-.delete-catalog-btn { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
 .item-top-row { flex-wrap: wrap; gap: 6px; }
 
 .badge-promo-only {
@@ -976,8 +977,15 @@ body {
 
 .pantry-delete-btn {
     color: #b91c1c;
-    border-color: #fecaca;
+    border: 1px solid #fecaca;
     background: #fef2f2;
+    font-size: 1.05rem;
+    font-weight: 700;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
 }
 
 .pantry-right-actions {

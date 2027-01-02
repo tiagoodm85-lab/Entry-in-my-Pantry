@@ -412,7 +412,7 @@
       "category": "lista",
       "pt": {
         "question": "Como excluo um item do catálogo?",
-        "answer": "Na aba Despensa (inclusive na gaveta 'Zerados') ou nas sugestões de busca, toque no botão de excluir (🗑️) do item e confirme. Ele sai da lista, do carrinho e da despensa. O registro fica marcado como excluído para não voltar a partir de backups antigos.",
+        "answer": "Na aba Despensa (inclusive em 'Zerados' e nos itens bloqueados), toque no ✕ do item e confirme a exclusão definitiva do catálogo e do histórico. Ele sai da lista, do carrinho e da despensa. O registro fica marcado como excluído para não voltar a partir de backups antigos.",
         "keywords": [
           "excluir",
           "apagar",
@@ -424,7 +424,7 @@
       },
       "en": {
         "question": "How do I delete an item from the catalog?",
-        "answer": "In the Pantry tab (including the 'Out of Stock' drawer) or in search suggestions, tap the item's delete button (🗑️) and confirm. It leaves your list, cart and pantry. The record stays marked as deleted so it does not come back from old backups.",
+        "answer": "In the Pantry tab (including 'Out of Stock' and blocked items), tap the item's ✕ and confirm the permanent deletion from the catalog and history. It leaves your list, cart and pantry. The record stays marked as deleted so it does not come back from old backups.",
         "keywords": [
           "delete",
           "remove",
@@ -435,7 +435,7 @@
       },
       "fr": {
         "question": "Comment supprimer un article du catalogue ?",
-        "answer": "Dans l’onglet Garde-manger (y compris le tiroir « Épuisés ») ou dans les suggestions de recherche, touchez le bouton supprimer (🗑️) de l’article et confirmez. Il sort de la liste, du panier et du garde-manger. L’enregistrement reste marqué comme supprimé pour ne pas revenir à partir d’anciennes sauvegardes.",
+        "answer": "Dans l’onglet Garde-manger (y compris « Épuisés » et les articles bloqués), touchez le ✕ de l’article et confirmez la suppression définitive du catalogue et de l’historique. Il sort de la liste, du panier et du garde-manger. L’enregistrement reste marqué comme supprimé pour ne pas revenir à partir d’anciennes sauvegardes.",
         "keywords": [
           "supprimer",
           "effacer",
