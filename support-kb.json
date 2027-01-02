@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "appName": "Entry in my Pantry",
   "faqs": [
     {
@@ -337,6 +337,52 @@
           "catalog",
           "wrong item",
           "out of stock"
+        ]
+      }
+    },
+    {
+      "id": "reembolso-pix-brasil",
+      "category": "pagamento",
+      "pt": {
+        "question": "Como pago o desbloqueio no Brasil? E se eu me arrepender?",
+        "answer": "No Brasil, o desbloqueio é Pix, uma vez só, sem assinatura: você paga uma única vez e libera itens ilimitados, histórico/preços e a foto do recibo com IA (BYOK). A leitura de cupom NFC-e pelo QR Code continua grátis no plano básico. Se se arrepender, você tem 7 dias corridos a partir da compra para pedir o reembolso integral, conforme o art. 49 do Código de Defesa do Consumidor (CDC) para compras fora do estabelecimento; peça pelo canal da loja/suporte informando a data e o número do pedido. Com o reembolso, o desbloqueio é removido e voltam os limites do plano grátis, mas seus dados não são apagados.",
+        "keywords": [
+          "pix",
+          "pagamento",
+          "reembolso",
+          "arrependimento",
+          "cdc",
+          "7 dias",
+          "assinatura",
+          "desbloqueio",
+          "preço"
+        ]
+      },
+      "en": {
+        "question": "How do I pay for the unlock in Brazil? What if I change my mind?",
+        "answer": "In Brazil the unlock is Pix, one time only, no subscription. If you change your mind, you have 7 calendar days from purchase to request a full refund under article 49 of Brazil's Consumer Defense Code (CDC) for off-premises purchases; contact the store/support with the purchase date and order number. A refund removes the unlock and free-plan limits return, but your data is not deleted.",
+        "keywords": [
+          "pix",
+          "payment",
+          "refund",
+          "cdc",
+          "7 days",
+          "subscription",
+          "unlock",
+          "brazil"
+        ]
+      },
+      "fr": {
+        "question": "Comment payer le déblocage au Brésil? Et si je change d'avis?",
+        "answer": "Au Brésil, le déblocage se paie par Pix, une seule fois, sans abonnement. Vous avez 7 jours civils après l'achat pour demander un remboursement intégral (art. 49 du Code brésilien de défense du consommateur, CDC), avec la date et le numéro de commande. Le remboursement retire le déblocage, sans effacer vos données.",
+        "keywords": [
+          "pix",
+          "paiement",
+          "remboursement",
+          "cdc",
+          "7 jours",
+          "abonnement",
+          "bresil"
         ]
       }
     }

@@ -58,7 +58,7 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 | `db-indexeddb.js` | Persistência local (IndexedDB): itens, tombstones, export/import atômico |
 | `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
 | `i18n.js` | Dicionários PT/EN/FR + idioma e país/mercado separados, sugeridos pelo aparelho na 1ª abertura e persistidos |
-| `paywall.js` | Freemium: limite de itens ATIVOS por mercado (Canadá 60; Brasil/EUA 60 por enquanto, 100 em teste pendente), desbloqueio único e billing (Play Billing no nativo; simulação rotulada na web) |
+| `paywall.js` | Freemium: limite de 60 itens ATIVOS em todos os mercados (configuração por mercado), desbloqueio único e billing (Play Billing no nativo; simulação rotulada na web) |
 | `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK, extra do desbloqueio) |
 | `nfce.js` | Leitura de cupom NFC-e Brasil via QR/chave + consulta SEFAZ (grátis no básico) |
 | `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
@@ -92,14 +92,15 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
   antigos salvos (pt-BR/en/en-US/fr-CA) migram para o par equivalente.
   Ex.: no Canadá, app em português com mercado Canadá (CA$, sem NFC-e).
 
-- **Modelo comercial (decisões do dono, 2026-12-31 e 2027-01-01, após
+- **Modelo comercial (decisões do dono, 2026-12-31 a 2027-01-02, após
   pesquisas de mercado):** download grátis + desbloqueio único localizado
   por mercado (Canadá/Quebec CA$ 4,99 no lançamento → CA$ 7,99 planejado;
-  EUA US$ 9,99 com promo de lançamento a definir; Brasil R$ 9,90 →
-  R$ 14,90 planejado). Grátis para sempre: lista ilimitada, até o limite
-  de itens **ativos** do mercado (Canadá 60; Brasil/EUA 60 por enquanto,
-  com 100 como teste pendente — trocar é só mudar a configuração por
-  mercado em `paywall.js`) e backup/exportação/importação/exclusão sempre
+  EUA promoção de lançamento US$ 6,99 por 4 semanas → preço cheio
+  US$ 9,99, sem âncora falsa; Brasil R$ 9,90 → R$ 14,90 planejado, com
+  Pix, uma vez só, sem assinatura). Grátis para sempre: lista ilimitada,
+  até **60 itens ativos em todos os mercados** (decisão de 2027-01-02;
+  configuração por mercado em `paywall.js`, todos em 60) e
+  backup/exportação/importação/exclusão sempre
   grátis. No mercado Brasil, a leitura de cupom NFC-e pelo QR Code
   (consulta à SEFAZ de PR, PE, RJ, RS e SP, sem chave de API) também é
   grátis no básico; o desbloqueio libera todos os itens + histórico/preços

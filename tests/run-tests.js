@@ -464,7 +464,32 @@ const item = (over = {}) => ({
       JSON.parse(JSON.stringify(pctx.PantryPaywall.FREE_LIMITS_BY_MARKET)),
       { br: 60, ca: 60, us: 60, qc: 60 });
     assert.strictEqual(pctx.PantryPaywall.getFreeLimit("ca"), 60);
-    // Changing the per-market number is enough (100 test) — rule unchanged.
+    // Decision 2027-01-02: 60 active items in EVERY market; US launch
+    // promo US$ 6.99/4 weeks under the full US$ 9.99 (no fake anchor);
+    // Brazil paywall note says Pix, one time only, no subscription.
+    for (const m of ["br", "ca", "us", "qc"]) {
+      assert.strictEqual(pctx.PantryPaywall.getFreeLimit(m), 60, m + " limit 60");
+    }
+    assert.deepStrictEqual(
+      JSON.parse(JSON.stringify(pctx.PantryPaywall.US_LAUNCH_PROMO)),
+      { priceLabel: "US$ 6.99", weeks: 4, fullPriceLabel: "US$ 9.99" });
+    const ectx = makeContext({ lang: "en-US" }); load(ectx, "i18n.js");
+    assert.ok(ectx.I18N.t("paywall_market_note_us").includes("US$6.99"));
+    assert.ok(ectx.I18N.t("paywall_market_note_us").includes("4 weeks"));
+    assert.ok(ectx.I18N.t("paywall_market_note_us").includes("US$9.99"));
+    const bctx = makeContext({ lang: "pt-BR" }); load(bctx, "i18n.js");
+    assert.strictEqual(bctx.I18N.t("paywall_market_note_br"),
+      "Pagamento no Brasil: Pix, uma vez só, sem assinatura.");
+    assert.ok(read("index.html").includes('id="paywallMarketNote"'));
+    assert.ok(read("script.js").includes("paywall_market_note_us"));
+    assert.ok(read("script.js").includes("paywall_market_note_br"));
+    const kb2 = JSON.parse(read("support-kb.json"));
+    const refundFaq = kb2.faqs.find((f) => f.id === "reembolso-pix-brasil");
+    assert.ok(refundFaq, "faq reembolso/pix");
+    assert.ok(refundFaq.pt.answer.includes("Pix, uma vez só, sem assinatura"));
+    assert.ok(refundFaq.pt.answer.includes("7 dias"));
+    assert.ok(refundFaq.pt.answer.includes("CDC"));
+    // Changing the per-market number is enough — rule unchanged.
     pctx.PantryPaywall.FREE_LIMITS_BY_MARKET.br = 100;
     assert.strictEqual(pctx.PantryPaywall.getFreeLimit("br"), 100);
     assert.strictEqual(pctx.PantryPaywall.remainingFreeSlots(60, false, "br"), 40);
@@ -766,8 +791,8 @@ const item = (over = {}) => ({
   });
 
   console.log("static checks");
-  await test("sw cache bumped to v15; viewport allows zoom; no secrets in code", async () => {
-    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v15"));
+  await test("sw cache bumped to v16; viewport allows zoom; no secrets in code", async () => {
+    assert.ok(read("sw.js").includes("entry-in-my-pantry-offline-v16"));
     assert.ok(!read("index.html").includes("user-scalable=no"));
     for (const f of ["script.js", "scanner-camera.js", "backup-restore.js", "db-indexeddb.js", "i18n.js", "paywall.js", "nfce.js"]) {
       assert.ok(!/AIza[0-9A-Za-z_-]{10,}/.test(read(f)), f + " must not contain an API key");
