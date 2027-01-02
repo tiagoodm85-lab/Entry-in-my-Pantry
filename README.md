@@ -58,7 +58,8 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 | `backup-restore.js` | Validação completa e restauração de backup JSON (itens + mercados, legado incluído) |
 | `i18n.js` | Dicionário PT-BR/EN, detecção por `navigator.language`, persistência da escolha |
 | `paywall.js` | Freemium: limite de 60 itens gratuitos, desbloqueio único e camada de billing (Play Billing no nativo; simulação rotulada na web de teste) |
-| `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK) |
+| `scanner-camera.js` | Scanner de recibo Gemini Vision (BYOK, extra do desbloqueio) |
+| `nfce.js` | Leitura de cupom NFC-e Brasil via QR/chave + consulta SEFAZ (grátis no básico) |
 | `support-widget.js` + `support-kb.json` | Ajuda/FAQ offline bilíngue |
 | `manifest.json` + `sw.js` | PWA instalável e cache offline (subir a versão do cache a cada alteração) |
 | `tests/run-tests.js` | Testes lógicos automatizados (não faz parte do app) |
@@ -88,8 +89,11 @@ Depois exporte um backup JSON e importe de volta nos modos mesclar/substituir.
 - **Modelo comercial (decisão do dono, 2026-12-31, após pesquisa de
   mercado):** download grátis + desbloqueio único (teste CA$ 4,99; en-US/USD
   suportado com rótulo de teste US$ 4,99, preços BR/US localizados manualmente). Grátis para sempre: lista ilimitada, até 60 itens
-  de catálogo e backup/exportação/importação/exclusão sempre grátis; o
-  desbloqueio libera itens ilimitados + scanner BYOK. Ao bater no limite só
+  de catálogo e backup/exportação/importação/exclusão sempre grátis. No
+  Brasil, a leitura de cupom NFC-e pelo QR Code (consulta à SEFAZ de PR, PE,
+  RJ, RS e SP, sem chave de API) também é grátis no plano básico; o
+  desbloqueio libera itens ilimitados + histórico/preços + foto do recibo
+  com IA BYOK (o extra pago — nunca cobramos pela leitura NFC-e). Ao bater no limite só
   não adiciona item novo — nunca somente-leitura. Na web de teste o
   desbloqueio é simulação rotulada, sem cobrança; no app Android a cobrança
   é via Google Play Billing.

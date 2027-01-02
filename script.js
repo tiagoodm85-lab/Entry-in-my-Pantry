@@ -126,8 +126,9 @@ const backupRestoreMode = document.getElementById('backupRestoreMode');
 const backupStatusText = document.getElementById('backupStatusText');
 
 // =================================================================
-// FREEMIUM PAYWALL (hybrid: 60 free catalog items, unlock = unlimited +
-// scanner; backup/export/import/delete and existing data always free)
+// FREEMIUM PAYWALL (hybrid: 60 free catalog items; Brazil NFC-e QR reading
+// free in the basic plan; unlock = unlimited + history/prices + BYOK photo;
+// backup/export/import/delete and existing data always free)
 // =================================================================
 const pw = () => window.PantryPaywall || null;
 const isUnlocked = () => Boolean(pw() && pw().isUnlocked());
@@ -1367,8 +1368,21 @@ const rememberImportedReceipt = (fingerprint) => {
 /** Imports reviewed receipt rows into the pantry (sums stock, creates missing). */
 const importReceiptToPantry = async (reviewItems, marketName) => {
   const catalog = Array.from(catalogCache.values());
-  const plan = window.ScannerCamera.buildReceiptImportPlan(reviewItems, catalog);
-  if (plan.length === 0) return 0;
+  const fullPlan = window.ScannerCamera.buildReceiptImportPlan(reviewItems, catalog);
+  // Free tier (incl. free NFC-e reading in Brazil): matched items always
+  // sum stock; NEW catalog items only up to the free limit. The rest is
+  // reported as skipped so the unlock (unlimited) keeps its value.
+  let plan = fullPlan;
+  let skipped = 0;
+  if (!isUnlocked() && pw()) {
+    let slots = pw().remainingFreeSlots(catalogCache.size, false);
+    plan = [];
+    [...fullPlan].sort((a, b) => Number(a.isNew) - Number(b.isNew)).forEach((op) => {
+      if (!op.isNew) { plan.push(op); return; }
+      if (slots > 0) { slots -= 1; plan.push(op); } else { skipped += 1; }
+    });
+  }
+  if (plan.length === 0) return { count: 0, skipped };
   const cleanMarket = (marketName || '').trim();
   if (cleanMarket) saveStoredMarket(cleanMarket);
   const now = Date.now();
@@ -1407,7 +1421,7 @@ const importReceiptToPantry = async (reviewItems, marketName) => {
     await upsertItem(payload);
   }
   await reloadAppData();
-  return plan.length;
+  return { count: plan.length, skipped };
 };
 
 const renderReceiptReviewPanel = (containerEl, onDone) => {
@@ -1490,12 +1504,19 @@ const renderReceiptReviewPanel = (containerEl, onDone) => {
     // runOnce + imported flag: double-tap / double import cannot sum twice.
     const ran = await runOnce('receipt-import', async () => {
       try {
-        const count = await importReceiptToPantry(active, marketInput.value);
+        const result = await importReceiptToPantry(active, marketInput.value);
+        const count = result && typeof result === 'object' ? result.count : result;
+        const skipped = result && typeof result === 'object' ? result.skipped : 0;
         receiptReviewState.imported = true;
         rememberImportedReceipt(fingerprint);
         containerEl.innerHTML = '';
         containerEl.classList.add('hidden');
-        if (onDone) onDone(tr('receipt_import_ok', { count }), false, true);
+        if (onDone) {
+          onDone(skipped > 0
+            ? tr('receipt_import_partial', { count, skipped })
+            : tr('receipt_import_ok', { count }), false, true);
+        }
+        if (skipped > 0) openPaywall();
       } catch (err) {
         console.error('[Scanner] Erro ao importar recibo:', err);
         confirmBtn.disabled = false;
@@ -1511,6 +1532,138 @@ const renderReceiptReviewPanel = (containerEl, onDone) => {
   containerEl.appendChild(confirmBtn);
   containerEl.classList.remove('hidden');
 };
+
+
+// =================================================================
+// NFC-E READER (Brasil): QR/chave -> SEFAZ -> mesma conferencia do scanner.
+// Gratis no plano basico (decisao 2027-01-01); visivel so em pt-BR.
+// =================================================================
+let nfceStream = null;
+let nfceScanTimer = null;
+
+const stopNfceCamera = () => {
+  if (nfceScanTimer) { clearInterval(nfceScanTimer); nfceScanTimer = null; }
+  if (nfceStream) {
+    nfceStream.getTracks().forEach((track) => track.stop());
+    nfceStream = null;
+  }
+  const video = document.getElementById('nfceVideo');
+  if (video) { video.srcObject = null; video.classList.add('hidden'); }
+  const qrBtn = document.getElementById('nfceQrBtn');
+  if (qrBtn) qrBtn.textContent = tr('nfce_qr_btn');
+};
+
+const setNfceStatus = (msg, isError = false) => {
+  const el = document.getElementById('nfceStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = isError ? '#b91c1c' : '#0f766e';
+  el.classList.toggle('hidden', !msg);
+};
+
+const nfceErrorMessage = (err) => {
+  const code = err && err.code;
+  if (code === 'unsupported_uf') {
+    const uf = (String(err.message || '').match(/\b[A-Z]{2}\b/) || [''])[0];
+    return tr('nfce_err_unsupported', { uf });
+  }
+  if (code === 'manual_uf') {
+    const uf = (String(err.message || '').match(/\b[A-Z]{2}\b/) || [''])[0];
+    return tr('nfce_err_manual', { uf });
+  }
+  if (code === 'cors_or_network') return tr('nfce_err_cors');
+  return tr('nfce_err_generic', { error: (err && err.message) || code || '' });
+};
+
+const consultNfce = async (input) => {
+  if (!window.NfceReader) { setNfceStatus(tr('scanner_module_missing'), true); return; }
+  const consultBtn = document.getElementById('nfceConsultBtn');
+  if (consultBtn) consultBtn.disabled = true;
+  setNfceStatus(tr('nfce_reading'));
+  try {
+    const result = await window.NfceReader.consultarCupom(input);
+    const staging = window.ScannerCamera.mergeReceiptWithCart(
+      result.itens, [], Array.from(catalogCache.values())
+    ).filter((st) => st.origem === 'recibo_ocr');
+    receiptReviewState = {
+      items: staging,
+      mercado: result.mercadoDetectado || '',
+      fingerprint: result.fingerprint, // 'nfce:<chave>' anti-duplicidade
+      imported: false
+    };
+    const reviewBox = document.getElementById('nfceReviewBox');
+    renderReceiptReviewPanel(reviewBox, (msg, isError) => setNfceStatus(msg, isError));
+    setNfceStatus(tr('nfce_read_ok', { count: result.itens.length }));
+  } catch (err) {
+    console.error('[NFC-e] Erro ao consultar cupom:', err);
+    setNfceStatus(nfceErrorMessage(err), true);
+  } finally {
+    if (consultBtn) consultBtn.disabled = false;
+  }
+};
+
+const startNfceCamera = async () => {
+  const video = document.getElementById('nfceVideo');
+  const qrBtn = document.getElementById('nfceQrBtn');
+  if (nfceStream) { stopNfceCamera(); return; }
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices
+      || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    setNfceStatus(tr('nfce_camera_unsupported'), true);
+    return;
+  }
+  try {
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    nfceStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }, audio: false
+    });
+    if (video) {
+      video.srcObject = nfceStream;
+      video.classList.remove('hidden');
+      await video.play();
+    }
+    if (qrBtn) qrBtn.textContent = tr('nfce_stop_btn');
+    nfceScanTimer = setInterval(async () => {
+      if (!video || video.readyState < 2) return;
+      try {
+        const codes = await detector.detect(video);
+        const raw = codes && codes[0] && codes[0].rawValue;
+        if (raw) {
+          stopNfceCamera();
+          const input = document.getElementById('nfceInput');
+          if (input) input.value = raw;
+          await consultNfce(raw);
+        }
+      } catch (_e) { /* frame sem QR: segue tentando */ }
+    }, 350);
+  } catch (_err) {
+    stopNfceCamera();
+    setNfceStatus(tr('nfce_camera_denied'), true);
+  }
+};
+
+const renderNfceVisibility = () => {
+  const panel = document.getElementById('nfcePanel');
+  if (!panel) return;
+  const isPt = window.I18N && window.I18N.getLang() === 'pt-BR';
+  panel.classList.toggle('hidden', !isPt);
+  if (!isPt) stopNfceCamera();
+};
+
+const bindNfceUi = () => {
+  const qrBtn = document.getElementById('nfceQrBtn');
+  if (qrBtn && !qrBtn.dataset.bound) {
+    qrBtn.dataset.bound = 'true';
+    qrBtn.addEventListener('click', startNfceCamera);
+  }
+  const consultBtn = document.getElementById('nfceConsultBtn');
+  const input = document.getElementById('nfceInput');
+  if (consultBtn && !consultBtn.dataset.bound) {
+    consultBtn.dataset.bound = 'true';
+    consultBtn.addEventListener('click', () => consultNfce(input ? input.value : ''));
+  }
+  renderNfceVisibility();
+};
+bindNfceUi();
 
 // =================================================================
 // CHECKOUT MODAL: CONFIRM UNITS & BYOK RECEIPT SCANNER
@@ -2147,6 +2300,7 @@ const initI18nAndPersistence = () => {
     renderPantryInventory();
     renderPaywallTexts();
     maybeShowPaywallOffer();
+    renderNfceVisibility();
     if (itemNameInput && itemNameInput.value.trim()) handleSearchInput();
     if (buyModal && !buyModal.classList.contains('hidden')) {
       loadMarketsDropdown();

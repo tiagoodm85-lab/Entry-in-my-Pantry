@@ -103,6 +103,27 @@
                 <ul id="zeroStockList" class="pantry-list zero-stock-list hidden"></ul>
             </section>
 
+            <!-- Leitura de cupom NFC-e (Brasil, gratis no plano basico; visivel so em pt-BR) -->
+            <section id="nfcePanel" class="shopping-item backup-restore-panel hidden" aria-label="Ler cupom NFC-e">
+                <div class="section-header" style="margin-bottom:4px;">
+                    <h2 data-i18n="nfce_heading">🧾 Ler cupom NFC-e (grátis)</h2>
+                </div>
+                <p class="pantry-helper" data-i18n="nfce_helper"></p>
+                <div class="modal-actions" style="margin-top:6px;flex-wrap:wrap;gap:8px;">
+                    <button type="button" id="nfceQrBtn" class="secondary-btn" data-i18n="nfce_qr_btn">📷 Ler QR do cupom</button>
+                </div>
+                <video id="nfceVideo" class="hidden" playsinline muted style="width:100%;max-height:320px;margin-top:8px;border-radius:8px;background:#000;"></video>
+                <div class="form-group" style="margin-top:8px;">
+                    <label for="nfceInput" data-i18n="nfce_input_label">URL do QR Code ou chave de 44 dígitos:</label>
+                    <input type="text" id="nfceInput" autocomplete="off" inputmode="url" data-i18n-placeholder="nfce_input_placeholder" placeholder="Cole aqui a URL do QR ou a chave do cupom">
+                </div>
+                <div class="modal-actions" style="margin-top:6px;">
+                    <button type="button" id="nfceConsultBtn" class="primary-btn" data-i18n="nfce_consult_btn">Consultar cupom</button>
+                </div>
+                <small id="nfceStatus" class="backup-status-text hidden" role="status" aria-live="polite"></small>
+                <div id="nfceReviewBox" class="hidden" style="margin-top:8px;"></div>
+            </section>
+
             <!-- Portable JSON Backup & Restore Panel (100% offline-first portability) -->
             <section class="shopping-item backup-restore-panel" aria-label="Backup e Restauração" data-i18n-aria-label="backup_section_aria">
                 <div class="section-header" style="margin-bottom:4px;">
@@ -330,6 +351,7 @@
     <script src="db-indexeddb.js"></script>
     <script src="backup-restore.js"></script>
     <script src="scanner-camera.js"></script>
+    <script src="nfce.js"></script>
     <script src="script.js"></script>
     <script src="support-widget.js"></script>
 
