@@ -122,6 +122,7 @@
             backup_mode_replace_short: "substituir",
             backup_mode_merge_short: "mesclar",
             backup_restored_status: "✓ Backup restaurado ({count} itens aplicados, {skipped} ignorados por já estarem mais novos, modo: {mode}).",
+            backup_limit_skipped: " {count} item(ns) novo(s) não entraram pelo limite gratuito de {limit} itens ao mesclar — use Substituir para restaurar seu backup inteiro ou desbloqueie.",
             backup_reminder: "💾 Faz tempo que você não exporta um backup. Exporte um JSON para não perder seus dados se trocar de aparelho.",
             backup_invalid_file: "Arquivo de backup inválido.",
             err_pantry_name_required: "Informe o nome do item para cadastrar na despensa.",
@@ -165,7 +166,7 @@
             receipt_import_err: "Erro ao guardar os itens do recibo. Nada foi importado; tente de novo.",
             receipt_new_badge: "novo",
             receipt_matched_badge: "já no catálogo",
-            paywall_title: "Desbloqueie o Pantry completo",
+            paywall_title: "Desbloqueie o Tio do Estoque completo",
             paywall_body: "Grátis para sempre: lista ilimitada, até {limit} itens no catálogo, leitura de cupom NFC-e pelo QR Code (sem chave, nos estados automáticos) e backup/exportação sempre grátis. O desbloqueio único — pagamento uma vez só, sem assinatura — libera itens ilimitados, histórico/preços e a foto do recibo com sua chave (BYOK).",
             paywall_price: "Desbloqueio único: {price} (sem assinatura)",
             paywall_byok_note: "A leitura NFC-e é grátis e não usa chave: o app consulta a SEFAZ do estado pelo QR Code do cupom. Só a foto do recibo usa sua própria chave de API do Gemini (BYOK), com eventuais custos da API por sua conta.",
@@ -314,6 +315,7 @@
             backup_mode_replace_short: "replace",
             backup_mode_merge_short: "merge",
             backup_restored_status: "✓ Backup restored ({count} items applied, {skipped} skipped because current data is newer, mode: {mode}).",
+            backup_limit_skipped: " {count} new item(s) were left out by the {limit}-item free limit while merging — use Replace to restore your whole backup, or unlock.",
             backup_reminder: "💾 It has been a while since your last backup export. Export a JSON backup so you do not lose your data if you switch devices.",
             backup_invalid_file: "Invalid backup file.",
             err_pantry_name_required: "Enter the item name to add it to the pantry.",
@@ -506,6 +508,7 @@
             backup_mode_replace_short: "remplacer",
             backup_mode_merge_short: "fusionner",
             backup_restored_status: "✓ Sauvegarde restaurée ({count} articles appliqués, {skipped} ignorés car déjà plus récents, mode : {mode}).",
+            backup_limit_skipped: " {count} nouvel(s) article(s) écarté(s) par la limite gratuite de {limit} articles en fusion — utilisez Tout remplacer pour restaurer toute votre sauvegarde, ou débloquez.",
             backup_reminder: "💾 Ça fait un bout que vous n’avez pas exporté de sauvegarde. Exportez un fichier JSON pour ne pas perdre vos données si vous changez d’appareil.",
             backup_invalid_file: "Fichier de sauvegarde invalide.",
             err_pantry_name_required: "Entrez le nom de l’article à ajouter au garde-manger.",
@@ -607,9 +610,13 @@
     // =========================================================================
 
     /**
-     * Resolves the active language from localStorage or browser locale.
-     * Why: defaults to Portuguese for pt* locales, Quebec French for fr* locales,
-     * US English (USD) for en-US, and Canadian English (CAD) elsewhere in English.
+     * Resolves the active language/market from the user's saved choice, or
+     * the device/browser locale on first launch (pt* -> Brazil/BRL + NFC-e,
+     * fr* -> Quebec/CAD, en-US -> US/USD, other English -> Canada/CAD).
+     * The app NEVER uses GPS/location to decide the market: features follow
+     * the chosen language, so switching language manually (header button)
+     * also switches market features — e.g. a Brazilian abroad picks PT-BR
+     * and gets NFC-e reading; currency follows the same choice.
      * @returns {"pt-BR" | "en" | "en-US" | "fr-CA"}
      */
     function getLang() {

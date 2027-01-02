@@ -539,7 +539,8 @@ if (importBackupBtn && importBackupFileInput) {
       if (typeof parseAndValidateBackupFile === 'function' && typeof restorePortableBackupPayload === 'function') {
         const parsed = await parseAndValidateBackupFile(file);
         const result = await restorePortableBackupPayload(parsed, mode);
-        setBackupStatus(tr('backup_restored_status', { count: result.restoredCount, skipped: result.skippedCount || 0, mode: tr(mode === 'replace' ? 'backup_mode_replace_short' : 'backup_mode_merge_short') }));
+        setBackupStatus(tr('backup_restored_status', { count: result.restoredCount, skipped: result.skippedCount || 0, mode: tr(mode === 'replace' ? 'backup_mode_replace_short' : 'backup_mode_merge_short') })
+          + (result.skippedByLimit ? tr('backup_limit_skipped', { count: result.skippedByLimit, limit: pw() ? pw().FREE_CATALOG_LIMIT : 60 }) : ''));
       } else {
         const text = await file.text();
         const parsed = JSON.parse(text);
